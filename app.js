@@ -63,6 +63,73 @@ function ownerName(id) {
   return p ? (p.full_name || p.email) : 'مستخدم';
 }
 
+const SOCIAL_LABELS = {
+  instagram: 'انستقرام',
+  tiktok: 'تيك توك',
+  snapchat: 'سناب شات',
+  facebook: 'فيسبوك',
+  youtube: 'يوتيوب',
+  x: 'إكس'
+};
+
+function socialUrl(item) {
+  const h = item.handle || '';
+  switch (item.platform) {
+    case 'instagram': return 'https://www.instagram.com/' + h;
+    case 'tiktok': return 'https://www.tiktok.com/@' + h;
+    case 'snapchat': return 'https://www.snapchat.com/add/' + h;
+    case 'facebook': return 'https://www.facebook.com/' + h;
+    case 'youtube': return 'https://www.youtube.com/' + h;
+    case 'x': return 'https://x.com/' + h;
+    default: return null;
+  }
+}
+
+function socialCounts(item) {
+  if (item.counts_status === 'measured' && item.followers != null) {
+    const f = Number(item.followers).toLocaleString('en-US');
+    const p = item.posts != null ? Number(item.posts).toLocaleString('en-US') : null;
+    return f + ' متابع' + (p ? ' · ' + p + ' بوست' : '');
+  }
+  if (item.counts_status === 'measured_text' && item.followers_text) {
+    return item.followers_text + (item.posts_text ? ' · ' + item.posts_text : '');
+  }
+  return null;
+}
+
+function socialsHtml(lead) {
+  const found = {};
+  (lead.socials || []).forEach(s => { if (s && s.platform) found[s.platform] = s; });
+
+  const order = ['instagram', 'tiktok', 'snapchat', 'facebook', 'youtube', 'x'];
+  const rows = order.map(p => {
+    const item = found[p];
+    const label = SOCIAL_LABELS[p] || p;
+    if (!item) {
+      return '<div class="social-row missing"><span class="soc-name">' + esc(label) + '</span>' +
+        '<span class="soc-state">مش مربوط</span></div>';
+    }
+    const counts = socialCounts(item);
+    const url = socialUrl(item);
+    return '<div class="social-row found"><span class="soc-name">' + esc(label) + '</span>' +
+      (url
+        ? '<a class="soc-handle" href="' + esc(url) + '" target="_blank" rel="noopener">@' + esc(item.handle) + '</a>'
+        : '<span class="soc-handle">' + esc(item.handle) + '</span>') +
+      (counts
+        ? '<span class="soc-count">' + esc(counts) + '</span>'
+        : '<span class="soc-count unconfirmed">يحتاج تأكيد</span>') +
+      '</div>';
+  }).join('');
+
+  const dates = Array.from(new Set((lead.socials || []).map(s => s.measured_at).filter(Boolean)));
+  return '<section class="section"><h3>حسابات السوشيال — من صفحة المتجر</h3><div class="panel">' +
+    '<div class="social-list">' + rows + '</div>' +
+    '<p class="note">المصدر: صفحة المتجر نفسها' +
+      (dates.length ? ' · قياس ' + esc(dates.join(', ')) : '') +
+      ' · الأرقام اللي محتاجة تسجيل دخول بتفضل «يحتاج تأكيد».</p>' +
+  '</div></section>';
+}
+
 function isUnmeasured(v) {
   if (v == null) return true;
   const s = String(v).trim();
@@ -255,7 +322,7 @@ async function loadAll() {
 
   const [{ data: leads, error: leadsErr }, { data: people }] = await Promise.all([
     db.from('leads_scored')
-      .select('id, name, city, category, platform, whatsapp, website, score, score_confirmed, weight_confirmed, weight_total, ai_visibility, facts, signals, audit, draft_message, status, owner_id, last_touch_at, report_reviewed_at, report_reviewed_by, is_sample, excluded, excluded_reason, is_client')
+      .select('id, name, city, category, platform, whatsapp, website, score, score_confirmed, weight_confirmed, weight_total, ai_visibility, facts, signals, audit, draft_message, status, owner_id, last_touch_at, report_reviewed_at, report_reviewed_by, is_sample, excluded, excluded_reason, is_client, socials, assigned_at')
       .order('score_confirmed', { ascending: false })
       .limit(500),
     db.from('profiles').select('id, email, full_name, role')
@@ -409,7 +476,7 @@ function render() {
           (l.excluded ? '<span class="tag-excluded">مستبعد</span>' : '') +
         '</span>' +
         '<span class="lead-meta">' + esc(cityLabel(l.city)) + ' · ' + esc(l.category || '') +
-          '<span class="coverage-pill">' + coverage(l) + '% متقاس</span>' +
+          '<span class="coverage-pill' + (coverage(l) < 90 ? ' thin' : '') + '">' + coverage(l) + '% متقاس</span>' +
           '<span class="status-pill st-' + esc(l.status) + '">' + esc(STATUS_LABEL[l.status] || l.status) + '</span>' +
           (reviewed ? '<span class="review-pill ok">معتمد</span>' : '') +
           (isManager() ? '<span class="owner-pill">' + esc(ownerName(l.owner_id)) + '</span>' : '') +
@@ -808,6 +875,9 @@ function sheetHtml(lead) {
       '</div>' +
     '</div>' +
     (audit.summary ? '<p class="hero-summary">' + esc(audit.summary) + '</p>' : '') +
+    (coverage(lead) < 90
+      ? '<p class="thin-note">الصورة ناقصة — متقاس ' + coverage(lead) + '% بس من الأبعاد. الباقي في «يحتاج تأكيد» تحت، والسكور مش بيحسبه.</p>'
+      : '') +
     '<div class="hero-actions">' +
       '<label class="status-pick"><span>الحالة</span><select data-status-select>' + statusOptions + '</select></label>' +
       (isManager()
@@ -839,6 +909,8 @@ function sheetHtml(lead) {
   '</div></section>' +
 
   (signals ? '<section class="section"><h3>الإشارات</h3><div class="signals">' + signals + '</div></section>' : '') +
+
+  socialsHtml(lead) +
 
   '<section class="section"><h3>الأوديت</h3><div class="panel">' +
     '<div class="audit-block"><div class="audit-title"><i class="dot warn"></i> المشاكل</div>' +
