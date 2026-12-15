@@ -626,6 +626,9 @@ function wireSheet(lead) {
   const statusSel = el.sheetBody.querySelector('[data-status-select]');
   if (statusSel) statusSel.addEventListener('change', () => changeStatus(lead, statusSel));
 
+  const ownerSel = el.sheetBody.querySelector('[data-owner-select]');
+  if (ownerSel) ownerSel.addEventListener('change', () => assignOwner(lead, ownerSel));
+
   const reviewBtn = el.sheetBody.querySelector('[data-review]');
   if (reviewBtn) reviewBtn.addEventListener('click', () => toggleReview(lead, reviewBtn));
 
@@ -651,6 +654,29 @@ async function changeStatus(lead, select) {
   render();
   renderDash();
   loadTimeline(lead);
+}
+
+async function assignOwner(lead, select) {
+  const next = select.value || null;
+  select.disabled = true;
+  const patch = next
+    ? { owner_id: next, assigned_by: state.profile.id, assigned_at: new Date().toISOString() }
+    : { owner_id: null, assigned_by: null, assigned_at: null };
+
+  const { error } = await db.from('stores').update(patch).eq('id', lead.id);
+  select.disabled = false;
+  if (error) { toast('مش قادر أسند الليد: ' + error.message); return; }
+
+  lead.owner_id = next;
+  lead.assigned_at = patch.assigned_at;
+  toast(next ? 'الليد اتسند لـ ' + ownerName(next) : 'الليد بقى مش متسند');
+  render();
+  renderDash();
+  if (currentLeadId === lead.id) {
+    el.sheetBody.innerHTML = sheetHtml(lead);
+    wireSheet(lead);
+    loadTimeline(lead);
+  }
 }
 
 async function toggleReview(lead, btn) {
@@ -790,6 +816,17 @@ function sheetHtml(lead) {
         : '<div class="review-flag ' + (reviewed ? 'ok' : 'pending') + '">' +
             (reviewed ? 'التقرير معتمد ✓' : 'مستني اعتماد المدير') + '</div>') +
     '</div>' +
+    (isManager()
+      ? '<div class="assign-row"><label class="status-pick"><span>المسؤول</span>' +
+          '<select data-owner-select>' +
+            '<option value=""' + (!lead.owner_id ? ' selected' : '') + '>مش متسند</option>' +
+            state.people.map(p =>
+              '<option value="' + esc(p.id) + '"' + (p.id === lead.owner_id ? ' selected' : '') + '>' +
+                esc(p.full_name || p.email) + '</option>').join('') +
+          '</select></label>' +
+          (lead.assigned_at ? '<span class="assign-when">اتسند ' + esc(new Date(lead.assigned_at).toLocaleDateString('ar-EG')) + '</span>' : '') +
+        '</div>'
+      : '') +
   '</section>' +
 
   '<section class="section"><h3>السكور — من الحقائق المؤكدة بس</h3><div class="panel">' +
