@@ -54,6 +54,22 @@ function leadScore(l) {
   return l.score ?? 0;
 }
 
+function cityLabel(c) { return c || 'غير محدد'; }
+
+function isUnmeasured(v) {
+  if (v == null) return true;
+  const s = String(v).trim();
+  return s === '' || s === 'غير متاح' || s === 'غير محدد' || s === 'مفيش بيانات' || s === '—';
+}
+
+function signalCell(label, value) {
+  if (isUnmeasured(value)) {
+    return '<div class="signal is-unmeasured"><span>' + esc(label) + '</span>' +
+      '<b class="unconfirmed">يحتاج تأكيد</b></div>';
+  }
+  return '<div class="signal"><span>' + esc(label) + '</span><b>' + esc(value) + '</b></div>';
+}
+
 function coverage(l) {
   const total = Number(l.weight_total || 0);
   const conf = Number(l.weight_confirmed || 0);
@@ -264,7 +280,9 @@ function fillSelect(select, allLabel, values, keep) {
 }
 
 function buildFilters() {
-  fillSelect(el.city, 'كل المدن', uniq(state.leads.map(l => l.city)), true);
+  const cities = uniq(state.leads.map(l => l.city));
+  if (state.leads.some(l => !l.city)) cities.push('غير محدد');
+  fillSelect(el.city, 'كل المدن', cities, true);
   fillSelect(el.category, 'كل الفئات', uniq(state.leads.map(l => l.category)), true);
 }
 
@@ -300,7 +318,10 @@ el.funnel.addEventListener('click', e => {
 function visibleLeads() {
   const q = state.q.trim();
   return state.leads.filter(l => {
-    if (state.city !== 'all' && l.city !== state.city) return false;
+    if (state.city !== 'all') {
+      if (state.city === 'غير محدد') { if (l.city) return false; }
+      else if (l.city !== state.city) return false;
+    }
     if (state.category !== 'all' && l.category !== state.category) return false;
     if (state.status !== 'all' && STATUS_LABEL[l.status] !== state.status) return false;
     if (q && String(l.name).indexOf(q) === -1) return false;
@@ -336,7 +357,7 @@ function render() {
         '<span class="lead-name">' + esc(l.name) +
           (l.is_sample ? '<span class="tag-sample">نموذج</span>' : '') +
         '</span>' +
-        '<span class="lead-meta">' + esc(l.city || '') + ' · ' + esc(l.category || '') +
+        '<span class="lead-meta">' + esc(cityLabel(l.city)) + ' · ' + esc(l.category || '') +
           '<span class="coverage-pill">' + coverage(l) + '% متقاس</span>' +
           '<span class="status-pill st-' + esc(l.status) + '">' + esc(STATUS_LABEL[l.status] || l.status) + '</span>' +
         '</span>' +
@@ -430,9 +451,7 @@ function sheetHtml(lead) {
   const signals = [
     ['المنصة', s.platform], ['المتابعين', s.followers], ['المنتجات', s.products],
     ['آخر إعلان', s.last_ad], ['التقييم', s.rating]
-  ].filter(r => r[1]).map(r =>
-    '<div class="signal"><span>' + esc(r[0]) + '</span><b>' + esc(r[1]) + '</b></div>'
-  ).join('');
+  ].filter(r => r[1] !== undefined).map(r => signalCell(r[0], r[1])).join('');
 
   const waNumber = digitsOnly(lead.whatsapp);
   const waLink = waNumber ? 'https://wa.me/' + waNumber + '?text=' + encodeURIComponent(lead.draft_message || '') : '';
@@ -448,7 +467,7 @@ function sheetHtml(lead) {
       '<div class="hero-text">' +
         '<h2 class="hero-name" id="sheetTitle">' + esc(lead.name) +
           (lead.is_sample ? '<span class="tag-sample">نموذج</span>' : '') + '</h2>' +
-        '<p class="hero-meta">' + esc(lead.city || '') + ' · ' + esc(lead.category || '') + '</p>' +
+        '<p class="hero-meta">' + esc(cityLabel(lead.city)) + ' · ' + esc(lead.category || '') + '</p>' +
       '</div>' +
     '</div>' +
     (audit.summary ? '<p class="hero-summary">' + esc(audit.summary) + '</p>' : '') +
