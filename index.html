@@ -10,6 +10,16 @@
 </head>
 <body>
 
+<!-- ============ boot / loading ============ -->
+<section class="auth" id="bootView" hidden>
+  <div class="auth-card center">
+    <div class="spinner" aria-hidden="true"></div>
+    <p class="boot-msg" id="bootMsg">بيفتح...</p>
+    <button class="btn primary wide" id="retryBtn" type="button" hidden>جرّب تاني</button>
+    <p class="auth-foot" id="bootDetail"></p>
+  </div>
+</section>
+
 <!-- ============ login ============ -->
 <section class="auth" id="authView" hidden>
   <div class="auth-card">
