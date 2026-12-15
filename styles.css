@@ -758,3 +758,29 @@ h1 {
 .ai-vis b { font-size: 14px; }
 
 .audit-list li.muted { color: #9aa8a5; }
+
+/* ================= v2: boot / loading ================= */
+
+.auth-card.center { text-align: center; }
+
+.spinner {
+  width: 30px;
+  height: 30px;
+  margin: 6px auto 14px;
+  border-radius: 50%;
+  border: 3px solid #e3e8e7;
+  border-top-color: var(--brand);
+  animation: spin .8s linear infinite;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.boot-msg { margin: 0 0 12px; font-size: 14px; font-weight: 600; }
+
+.loading-row {
+  margin: 0;
+  padding: 26px 12px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13.5px;
+}
