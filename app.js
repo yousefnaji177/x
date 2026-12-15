@@ -20,10 +20,14 @@ const STATUS_LABEL = Object.fromEntries(STATUS.map(s => [s.key, s.label]));
 const state = {
   profile: null,
   leads: [],
+  people: [],
+  invites: [],
   city: 'all',
   category: 'all',
   status: 'all',
-  q: ''
+  q: '',
+  showExcluded: false,
+  view: 'leads'
 };
 
 const $ = id => document.getElementById(id);
@@ -33,9 +37,11 @@ const el = {
   loginForm: $('loginForm'), email: $('email'), password: $('password'),
   loginBtn: $('loginBtn'), authMsg: $('authMsg'),
   whoBtn: $('whoBtn'), whoName: $('whoName'), whoRole: $('whoRole'),
+  tabs: $('tabs'), teamTab: $('teamTab'), leadsBar: $('leadsBar'),
   funnel: $('funnel'), sub: $('sub'),
   city: $('cityFilter'), category: $('categoryFilter'), status: $('statusFilter'),
   search: $('searchInput'),
+  viewLeads: $('view-leads'), viewDash: $('view-dash'), viewTeam: $('view-team'),
   list: $('list'), empty: $('empty'), error: $('error'),
   banner: $('sampleBanner'), footNote: $('footNote'),
   sheet: $('sheet'), sheetBody: $('sheetBody'), close: $('closeBtn'),
@@ -48,13 +54,14 @@ function esc(s) {
     .replace(/"/g, '&quot;');
 }
 function scoreClass(n) { return n >= 80 ? 'hi' : n >= 60 ? 'mid' : 'lo'; }
-
-function leadScore(l) {
-  if (l.score_confirmed != null) return l.score_confirmed;
-  return l.score ?? 0;
-}
-
+function digitsOnly(s) { return String(s || '').replace(/[^0-9]/g, ''); }
+function isManager() { return state.profile && state.profile.role === 'manager'; }
 function cityLabel(c) { return c || 'غير محدد'; }
+function ownerName(id) {
+  if (!id) return 'مش متسند';
+  const p = state.people.find(x => x.id === id);
+  return p ? (p.full_name || p.email) : 'مستخدم';
+}
 
 function isUnmeasured(v) {
   if (v == null) return true;
@@ -76,24 +83,34 @@ function coverage(l) {
   if (!total) return 0;
   return Math.round((conf / total) * 100);
 }
-function digitsOnly(s) { return String(s || '').replace(/[^0-9]/g, ''); }
+
+function leadScore(l) {
+  if (l.score_confirmed != null) return l.score_confirmed;
+  return l.score ?? 0;
+}
 
 function toast(text) {
   el.toast.textContent = text;
   el.toast.hidden = false;
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => { el.toast.hidden = true; }, 2000);
+  toast._t = setTimeout(() => { el.toast.hidden = true; }, 2200);
+}
+
+function daysSince(iso) {
+  if (!iso) return null;
+  const ms = Date.now() - new Date(iso).getTime();
+  return Math.floor(ms / 86400000);
 }
 
 /* ---------------- auth ---------------- */
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function authMsg(text, isError) {
   el.authMsg.textContent = text;
   el.authMsg.hidden = !text;
   el.authMsg.classList.toggle('err', !!isError);
 }
-
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function showBoot(msg) {
   el.bootView.hidden = false;
@@ -144,12 +161,9 @@ async function fetchProfile(userId) {
       .select('id, email, full_name, role, active')
       .eq('id', userId)
       .maybeSingle();
-
     if (!error && data) return { profile: data, error: null };
     lastError = error;
-    if (error && /jwt|token|401|expired/i.test(error.message)) {
-      await db.auth.refreshSession();
-    }
+    if (error && /jwt|token|401|expired/i.test(error.message)) await db.auth.refreshSession();
     await sleep(600 * (attempt + 1));
   }
   return { profile: null, error: lastError };
@@ -168,6 +182,39 @@ async function boot() {
   }
 }
 
+async function start(session) {
+  showBoot('بجيب حسابك...');
+  const { profile, error } = await fetchProfile(session.user.id);
+
+  if (!profile) {
+    if (error) return showBootError(error.message || '');
+    showBoot();
+    el.bootMsg.textContent = 'مفيش صلاحية على الحساب ده. كلّم المدير يضيفك للفريق.';
+    el.retryBtn.hidden = false;
+    return;
+  }
+  if (profile.active === false) {
+    showBoot();
+    el.bootMsg.textContent = 'حسابك موقوف. كلّم المدير.';
+    el.retryBtn.hidden = false;
+    return;
+  }
+
+  state.profile = profile;
+  el.bootView.hidden = true;
+  el.authView.hidden = true;
+  el.appView.hidden = false;
+
+  el.whoName.textContent = profile.full_name || profile.email;
+  el.whoRole.textContent = profile.role === 'manager' ? 'مدير' : 'سيلز';
+  el.whoRole.className = 'who-role ' + (profile.role === 'manager' ? 'manager' : 'rep');
+  el.teamTab.hidden = !isManager();
+  el.sub.textContent = isManager() ? 'كل الليدز' : 'الليدز بتاعتك';
+
+  buildStatusFilter();
+  await loadAll();
+}
+
 el.loginForm.addEventListener('submit', async e => {
   e.preventDefault();
   authMsg('');
@@ -179,10 +226,7 @@ el.loginForm.addEventListener('submit', async e => {
   });
   el.loginBtn.disabled = false;
   el.loginBtn.textContent = 'دخول';
-  if (error) {
-    authMsg(loginErrorText(error), true);
-    return;
-  }
+  if (error) return authMsg(loginErrorText(error), true);
   el.password.value = '';
   start(data.session);
 });
@@ -199,71 +243,47 @@ db.auth.onAuthStateChange((event, session) => {
   if (event === 'SIGNED_OUT' || !session) showLogin();
 });
 
-async function start(session) {
-  showBoot('بجيب حسابك...');
-
-  const { profile, error } = await fetchProfile(session.user.id);
-
-  if (!profile) {
-    if (error) {
-      showBootError(error.message || '');
-      return;
-    }
-    showBoot();
-    el.bootMsg.textContent = 'مفيش صلاحية على الحساب ده. كلّم المدير يضيفك للفريق.';
-    el.retryBtn.hidden = false;
-    return;
-  }
-  if (profile.active === false) {
-    showBoot();
-    el.bootMsg.textContent = 'حسابك موقوف. كلّم المدير.';
-    el.retryBtn.hidden = false;
-    return;
-  }
-
-  el.bootView.hidden = true;
-  el.authView.hidden = true;
-  el.appView.hidden = false;
-
-  state.profile = profile;
-  el.whoName.textContent = profile.full_name || profile.email;
-  el.whoRole.textContent = profile.role === 'manager' ? 'مدير' : 'سيلز';
-  el.whoRole.className = 'who-role ' + (profile.role === 'manager' ? 'manager' : 'rep');
-  el.sub.textContent = profile.role === 'manager' ? 'كل الليدز' : 'الليدز بتاعتك';
-
-  buildStatusFilter();
-  await loadLeads();
-}
-
 el.whoBtn.addEventListener('click', async () => {
-  const out = confirm('تسجيل خروج؟');
-  if (out) await db.auth.signOut();
+  if (confirm('تسجيل خروج؟')) await db.auth.signOut();
 });
 
 /* ---------------- data ---------------- */
 
-async function loadLeads() {
+async function loadAll() {
   el.error.hidden = true;
-  if (!state.leads.length) {
-    el.list.innerHTML = '<p class="loading-row">بجيب الليدز...</p>';
-  }
-  const { data, error } = await db
-    .from('leads_scored')
-    .select('id, name, city, category, platform, whatsapp, website, score, score_confirmed, weight_confirmed, weight_total, ai_visibility, facts, breakdown, signals, audit, draft_message, status, owner_id, last_touch_at, report_reviewed_at, is_sample')
-    .order('score', { ascending: false })
-    .limit(500);
+  if (!state.leads.length) el.list.innerHTML = '<p class="loading-row">بجيب الليدز...</p>';
 
-  if (error) {
+  const [{ data: leads, error: leadsErr }, { data: people }] = await Promise.all([
+    db.from('leads_scored')
+      .select('id, name, city, category, platform, whatsapp, website, score, score_confirmed, weight_confirmed, weight_total, ai_visibility, facts, signals, audit, draft_message, status, owner_id, last_touch_at, report_reviewed_at, report_reviewed_by, is_sample, excluded, excluded_reason, is_client')
+      .order('score_confirmed', { ascending: false })
+      .limit(500),
+    db.from('profiles').select('id, email, full_name, role')
+  ]);
+
+  if (leadsErr) {
     el.error.hidden = false;
-    el.error.textContent = 'مش قادر أجيب الليدز: ' + error.message;
+    el.error.textContent = 'مش قادر أجيب الليدز: ' + leadsErr.message;
     el.list.innerHTML = '';
     return;
   }
 
-  state.leads = data || [];
+  state.leads = leads || [];
+  state.people = people || [];
+
+  if (isManager()) {
+    const { data: invites } = await db.from('invites')
+      .select('id, email, role, created_at, accepted_at')
+      .order('created_at', { ascending: false })
+      .limit(50);
+    state.invites = invites || [];
+  }
+
   buildFilters();
   renderFunnel();
   render();
+  renderDash();
+  renderTeam();
 }
 
 function uniq(arr) {
@@ -290,34 +310,66 @@ function buildStatusFilter() {
   fillSelect(el.status, 'كل الحالات', STATUS.map(s => s.label), true);
 }
 
+function activeLeads() {
+  return state.leads.filter(l => state.showExcluded ? true : !l.excluded);
+}
+
 function renderFunnel() {
+  const pool = activeLeads();
   const counts = {};
   STATUS.forEach(s => counts[s.key] = 0);
-  state.leads.forEach(l => { counts[l.status] = (counts[l.status] || 0) + 1; });
+  pool.forEach(l => { counts[l.status] = (counts[l.status] || 0) + 1; });
 
   el.funnel.innerHTML = STATUS.map(s =>
     '<div class="funnel-cell' + (state.status === s.label ? ' on' : '') + '" data-status="' + s.key + '">' +
-      '<b>' + counts[s.key] + '</b><span>' + s.label + '</span>' +
-    '</div>'
-  ).join('');
+      '<b>' + counts[s.key] + '</b><span>' + s.label + '</span></div>'
+  ).join('') + (isManager()
+    ? '<div class="funnel-cell toggle' + (state.showExcluded ? ' on' : '') + '" data-excluded="1">' +
+      '<b>' + state.leads.filter(l => l.excluded).length + '</b><span>مستبعد</span></div>'
+    : '');
 }
 
 el.funnel.addEventListener('click', e => {
+  const ex = e.target.closest('[data-excluded]');
+  if (ex) {
+    state.showExcluded = !state.showExcluded;
+    renderFunnel();
+    render();
+    return;
+  }
   const cell = e.target.closest('.funnel-cell');
   if (!cell) return;
-  const key = cell.getAttribute('data-status');
-  const label = STATUS_LABEL[key];
+  const label = STATUS_LABEL[cell.getAttribute('data-status')];
   state.status = state.status === label ? 'all' : label;
   el.status.value = state.status;
   renderFunnel();
   render();
 });
 
-/* ---------------- list ---------------- */
+/* ---------------- tabs ---------------- */
+
+el.tabs.addEventListener('click', e => {
+  const btn = e.target.closest('button[data-view]');
+  if (!btn) return;
+  setView(btn.getAttribute('data-view'));
+});
+
+function setView(view) {
+  state.view = view;
+  Array.from(el.tabs.querySelectorAll('button')).forEach(b => {
+    b.classList.toggle('on', b.getAttribute('data-view') === view);
+  });
+  el.viewLeads.hidden = view !== 'leads';
+  el.viewDash.hidden = view !== 'dash';
+  el.viewTeam.hidden = view !== 'team';
+  el.leadsBar.hidden = view !== 'leads';
+}
+
+/* ---------------- leads list ---------------- */
 
 function visibleLeads() {
   const q = state.q.trim();
-  return state.leads.filter(l => {
+  return activeLeads().filter(l => {
     if (state.city !== 'all') {
       if (state.city === 'غير محدد') { if (l.city) return false; }
       else if (l.city !== state.city) return false;
@@ -331,15 +383,12 @@ function visibleLeads() {
 
 function render() {
   const leads = visibleLeads();
-  el.sub.textContent = (state.profile.role === 'manager' ? 'كل الليدز' : 'الليدز بتاعتك') + ' · ' + leads.length;
+  el.sub.textContent = (isManager() ? 'كل الليدز' : 'الليدز بتاعتك') + ' · ' + leads.length;
 
   const samples = leads.filter(l => l.is_sample).length;
+  el.banner.hidden = !samples;
   if (samples) {
-    el.banner.hidden = false;
-    el.banner.innerHTML = '<strong>بيانات تجريبية.</strong> ' + samples + ' ليد من القايمة دي نماذج، ' +
-      'مش متاجر حقيقية. لما التشغيل الحقيقي ينزل، الليدز الحقيقية هتظهر جنبها.';
-  } else {
-    el.banner.hidden = true;
+    el.banner.innerHTML = '<strong>بيانات تجريبية.</strong> ' + samples + ' ليد نماذج، مش متاجر حقيقية.';
   }
 
   if (!leads.length) {
@@ -351,15 +400,19 @@ function render() {
 
   el.list.innerHTML = leads.map(l => {
     const why = (l.audit && l.audit.summary) ? l.audit.summary : '';
-    return '<button class="lead" type="button" data-id="' + esc(l.id) + '">' +
+    const reviewed = !!l.report_reviewed_at;
+    return '<button class="lead' + (l.excluded ? ' is-excluded' : '') + '" type="button" data-id="' + esc(l.id) + '">' +
       '<span class="score ' + scoreClass(leadScore(l)) + '">' + leadScore(l) + '</span>' +
       '<span class="lead-main">' +
         '<span class="lead-name">' + esc(l.name) +
           (l.is_sample ? '<span class="tag-sample">نموذج</span>' : '') +
+          (l.excluded ? '<span class="tag-excluded">مستبعد</span>' : '') +
         '</span>' +
         '<span class="lead-meta">' + esc(cityLabel(l.city)) + ' · ' + esc(l.category || '') +
           '<span class="coverage-pill">' + coverage(l) + '% متقاس</span>' +
           '<span class="status-pill st-' + esc(l.status) + '">' + esc(STATUS_LABEL[l.status] || l.status) + '</span>' +
+          (reviewed ? '<span class="review-pill ok">معتمد</span>' : '') +
+          (isManager() ? '<span class="owner-pill">' + esc(ownerName(l.owner_id)) + '</span>' : '') +
         '</span>' +
         (why ? '<span class="lead-why">' + esc(why) + '</span>' : '') +
       '</span>' +
@@ -380,31 +433,208 @@ el.category.addEventListener('change', () => { state.category = el.category.valu
 el.status.addEventListener('change', () => { state.status = el.status.value; renderFunnel(); render(); });
 el.search.addEventListener('input', () => { state.q = el.search.value; render(); });
 
-/* ---------------- detail ---------------- */
+/* ---------------- dashboard ---------------- */
 
-function openLead(id) {
+function renderDash() {
+  if (!isManager()) {
+    el.viewDash.innerHTML = dashForRep();
+    return;
+  }
+  const pool = activeLeads();
+  const byOwner = new Map();
+  pool.forEach(l => {
+    const k = l.owner_id || 'none';
+    if (!byOwner.has(k)) byOwner.set(k, {});
+    const m = byOwner.get(k);
+    m[l.status] = (m[l.status] || 0) + 1;
+  });
+
+  const rows = Array.from(byOwner.entries()).map(([id, counts]) => {
+    const cells = STATUS.map(s => '<td>' + (counts[s.key] || 0) + '</td>').join('');
+    const total = Object.values(counts).reduce((a, b) => a + b, 0);
+    return '<tr><th>' + esc(ownerName(id === 'none' ? null : id)) + '</th>' + cells + '<td class="tot">' + total + '</td></tr>';
+  }).join('');
+
+  const needReview = pool.filter(l => !l.report_reviewed_at && ['contacted', 'replied', 'meeting'].includes(l.status));
+  const dueFollow = pool.filter(l => {
+    const d = daysSince(l.last_touch_at);
+    return d != null && d >= 3 && ['contacted', 'replied', 'meeting'].includes(l.status);
+  });
+  const unassigned = pool.filter(l => !l.owner_id);
+
+  el.viewDash.innerHTML =
+    '<section class="section"><h3>الفانل حسب السيلز</h3><div class="panel table-wrap">' +
+      '<table class="dash"><thead><tr><th></th>' + STATUS.map(s => '<th>' + s.label + '</th>').join('') + '<th>الإجمالي</th></tr></thead>' +
+      '<tbody>' + (rows || '<tr><td colspan="8" class="muted">مفيش بيانات</td></tr>') + '</tbody></table>' +
+    '</div></section>' +
+    '<section class="section"><h3>مستني قرارك</h3><div class="panel">' +
+      '<div class="wait-row"><b>' + needReview.length + '</b><span>تقرير مستني اعتماد قبل ما الرسالة تتبعت</span></div>' +
+      '<div class="wait-row"><b>' + dueFollow.length + '</b><span>متابعة فات عليها 3 أيام أو أكتر</span></div>' +
+      '<div class="wait-row"><b>' + unassigned.length + '</b><span>ليد من غير مسؤول</span></div>' +
+      (needReview.length
+        ? '<div class="wait-list">' + needReview.slice(0, 8).map(l =>
+            '<button type="button" class="wait-item" data-id="' + esc(l.id) + '">' +
+              esc(l.name) + ' · ' + esc(ownerName(l.owner_id)) + '</button>').join('') + '</div>'
+        : '') +
+    '</div></section>' +
+    '<section class="section"><h3>نشاط الفريق آخر 7 أيام</h3><div class="panel" id="dashActivity">' +
+      '<p class="muted">بيتحمّل...</p></div></section>';
+
+  Array.from(el.viewDash.querySelectorAll('.wait-item')).forEach(b => {
+    b.addEventListener('click', () => openLead(b.getAttribute('data-id')));
+  });
+  loadTeamActivity();
+}
+
+async function loadTeamActivity() {
+  const box = $('dashActivity');
+  if (!box) return;
+  const since = new Date(Date.now() - 7 * 86400000).toISOString();
+  const { data, error } = await db.from('activities')
+    .select('id, store_id, actor_id, kind, body, from_status, to_status, created_at')
+    .gte('created_at', since)
+    .order('created_at', { ascending: false })
+    .limit(30);
+  if (error) { box.innerHTML = '<p class="muted">مش قادر أجيب النشاط: ' + esc(error.message) + '</p>'; return; }
+  if (!data || !data.length) { box.innerHTML = '<p class="muted">مفيش نشاط مسجل آخر 7 أيام.</p>'; return; }
+  box.innerHTML = data.map(a =>
+    '<div class="act-row"><span class="act-who">' + esc(ownerName(a.actor_id)) + '</span>' +
+    '<span class="act-what">' + esc(activityText(a)) + '</span>' +
+    '<span class="act-when">' + esc(new Date(a.created_at).toLocaleDateString('ar-EG')) + '</span></div>'
+  ).join('');
+}
+
+function activityText(a) {
+  if (a.kind === 'status_change') {
+    return 'نقل الحالة من «' + (STATUS_LABEL[a.from_status] || a.from_status) + '» إلى «' + (STATUS_LABEL[a.to_status] || a.to_status) + '»';
+  }
+  return a.body || a.kind;
+}
+
+function dashForRep() {
+  const pool = activeLeads();
+  const counts = STATUS.map(s => {
+    const n = pool.filter(l => l.status === s.key).length;
+    return '<div class="funnel-cell"><b>' + n + '</b><span>' + s.label + '</span></div>';
+  }).join('');
+  return '<section class="section"><h3>شغلك</h3><div class="panel"><div class="funnel static">' + counts + '</div></div></section>';
+}
+
+/* ---------------- team / invites ---------------- */
+
+function renderTeam() {
+  if (!isManager()) return;
+  const pending = state.invites.filter(i => !i.accepted_at);
+  el.viewTeam.innerHTML =
+    '<section class="section"><h3>دعوة حد للفريق</h3><div class="panel">' +
+      '<form id="inviteForm" class="invite-form">' +
+        '<label class="field-block"><span>الإيميل</span>' +
+          '<input id="invEmail" type="email" required dir="ltr" placeholder="name@company.com"></label>' +
+        '<label class="field-block"><span>الاسم</span>' +
+          '<input id="invName" type="text" placeholder="اسم الشخص"></label>' +
+        '<label class="field-block"><span>الدور</span>' +
+          '<select id="invRole"><option value="rep">سيلز</option><option value="manager">مدير</option></select></label>' +
+        '<button class="btn primary wide" type="submit" id="invBtn">ابعت الدعوة</button>' +
+        '<p class="auth-msg" id="invMsg" hidden></p>' +
+      '</form>' +
+    '</div></section>' +
+    '<section class="section"><h3>دعوات</h3><div class="panel">' +
+      (state.invites.length
+        ? state.invites.map(i =>
+            '<div class="invite-row"><span class="inv-email">' + esc(i.email) + '</span>' +
+            '<span class="inv-role">' + (i.role === 'manager' ? 'مدير' : 'سيلز') + '</span>' +
+            '<span class="inv-state">' + (i.accepted_at ? 'قبل الدعوة' : 'مستنية') + '</span></div>').join('')
+        : '<p class="muted">مفيش دعوات لسه.</p>') +
+    '</div></section>' +
+    '<section class="section"><h3>الفريق</h3><div class="panel">' +
+      state.people.map(p =>
+        '<div class="invite-row"><span class="inv-email">' + esc(p.full_name || p.email) + '</span>' +
+        '<span class="inv-role">' + (p.role === 'manager' ? 'مدير' : 'سيلز') + '</span>' +
+        '<span class="inv-state">' + esc(p.email) + '</span></div>').join('') +
+    '</div></section>';
+
+  const form = $('inviteForm');
+  if (form) form.addEventListener('submit', sendInvite);
+}
+
+async function sendInvite(e) {
+  e.preventDefault();
+  const msg = $('invMsg');
+  const btn = $('invBtn');
+  const email = $('invEmail').value.trim();
+  const full_name = $('invName').value.trim();
+  const role = $('invRole').value;
+
+  msg.hidden = true;
+  btn.disabled = true;
+  btn.textContent = 'بيبعت...';
+
+  const { data, error } = await db.functions.invoke('invite', {
+    body: { email, role, full_name: full_name || null }
+  });
+
+  btn.disabled = false;
+  btn.textContent = 'ابعت الدعوة';
+
+  if (error || (data && data.error)) {
+    const detail = (data && (data.message || data.error)) || (error && error.message) || 'خطأ غير معروف';
+    msg.textContent = 'الدعوة ما اتبعتتش: ' + detail;
+    msg.hidden = false;
+    msg.classList.add('err');
+    return;
+  }
+
+  msg.textContent = 'الدعوة اتبعتت لـ ' + email;
+  msg.hidden = false;
+  msg.classList.remove('err');
+  $('invEmail').value = '';
+  $('invName').value = '';
+  toast('الدعوة اتبعتت');
+  await loadAll();
+}
+
+/* ---------------- lead sheet ---------------- */
+
+let currentLeadId = null;
+
+async function openLead(id) {
   const lead = state.leads.find(l => l.id === id);
   if (!lead) return;
+  currentLeadId = id;
   el.sheetBody.innerHTML = sheetHtml(lead);
   el.sheet.hidden = false;
   document.body.classList.add('locked');
   el.sheet.scrollTop = 0;
-
-  const copyBtn = el.sheetBody.querySelector('[data-copy]');
-  if (copyBtn) copyBtn.addEventListener('click', () => copyText(lead.draft_message || '', copyBtn));
-
-  const statusSel = el.sheetBody.querySelector('[data-status-select]');
-  if (statusSel) statusSel.addEventListener('change', () => changeStatus(lead, statusSel));
+  wireSheet(lead);
+  loadTimeline(lead);
 }
 
 function closeSheet() {
   el.sheet.hidden = true;
   document.body.classList.remove('locked');
+  currentLeadId = null;
 }
 el.close.addEventListener('click', closeSheet);
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !el.sheet.hidden) closeSheet();
 });
+
+function wireSheet(lead) {
+  const copyBtn = el.sheetBody.querySelector('[data-copy]');
+  if (copyBtn) copyBtn.addEventListener('click', () => copyText(lead.draft_message || '', copyBtn));
+
+  const statusSel = el.sheetBody.querySelector('[data-status-select]');
+  if (statusSel) statusSel.addEventListener('change', () => changeStatus(lead, statusSel));
+
+  const reviewBtn = el.sheetBody.querySelector('[data-review]');
+  if (reviewBtn) reviewBtn.addEventListener('click', () => toggleReview(lead, reviewBtn));
+
+  const excludeBtn = el.sheetBody.querySelector('[data-exclude]');
+  if (excludeBtn) excludeBtn.addEventListener('click', () => toggleExclude(lead, excludeBtn));
+
+  const noteForm = el.sheetBody.querySelector('#noteForm');
+  if (noteForm) noteForm.addEventListener('submit', ev => addNote(ev, lead));
+}
 
 async function changeStatus(lead, select) {
   const next = select.value;
@@ -419,6 +649,83 @@ async function changeStatus(lead, select) {
   toast('الحالة اتحدثت: ' + (STATUS_LABEL[next] || next));
   renderFunnel();
   render();
+  renderDash();
+  loadTimeline(lead);
+}
+
+async function toggleReview(lead, btn) {
+  btn.disabled = true;
+  const reviewing = !lead.report_reviewed_at;
+  const patch = reviewing
+    ? { report_reviewed_by: state.profile.id, report_reviewed_at: new Date().toISOString() }
+    : { report_reviewed_by: null, report_reviewed_at: null };
+
+  const { error } = await db.from('stores').update(patch).eq('id', lead.id);
+  btn.disabled = false;
+  if (error) { toast('مش قادر: ' + error.message); return; }
+
+  lead.report_reviewed_at = patch.report_reviewed_at;
+  lead.report_reviewed_by = patch.report_reviewed_by;
+  toast(reviewing ? 'التقرير اتعتمد' : 'الاعتماد اتشال');
+  el.sheetBody.innerHTML = sheetHtml(lead);
+  wireSheet(lead);
+  loadTimeline(lead);
+  render();
+  renderDash();
+}
+
+async function toggleExclude(lead, btn) {
+  btn.disabled = true;
+  const next = !lead.excluded;
+  const patch = next
+    ? { excluded: true, excluded_reason: 'استبعاد يدوي من المدير' }
+    : { excluded: false, excluded_reason: null };
+  const { error } = await db.from('stores').update(patch).eq('id', lead.id);
+  btn.disabled = false;
+  if (error) { toast('مش قادر: ' + error.message); return; }
+  lead.excluded = next;
+  toast(next ? 'الليد اتستبعد' : 'الليد رجع للقايمة');
+  el.sheetBody.innerHTML = sheetHtml(lead);
+  wireSheet(lead);
+  render();
+  renderFunnel();
+  renderDash();
+}
+
+async function addNote(ev, lead) {
+  ev.preventDefault();
+  const input = el.sheetBody.querySelector('#noteBody');
+  const body = input.value.trim();
+  if (!body) return;
+  const btn = el.sheetBody.querySelector('#noteBtn');
+  btn.disabled = true;
+  const { error } = await db.from('activities').insert({
+    store_id: lead.id,
+    actor_id: state.profile.id,
+    kind: 'note',
+    body
+  });
+  btn.disabled = false;
+  if (error) { toast('مش قادر أضيف الملاحظة: ' + error.message); return; }
+  input.value = '';
+  loadTimeline(lead);
+}
+
+async function loadTimeline(lead) {
+  const box = el.sheetBody.querySelector('#timeline');
+  if (!box) return;
+  const { data, error } = await db.from('activities')
+    .select('id, actor_id, kind, body, from_status, to_status, created_at')
+    .eq('store_id', lead.id)
+    .order('created_at', { ascending: false })
+    .limit(30);
+  if (error) { box.innerHTML = '<p class="muted">مش قادر أجيب السجل: ' + esc(error.message) + '</p>'; return; }
+  if (!data || !data.length) { box.innerHTML = '<p class="muted">مفيش حركة على الليد ده لسه.</p>'; return; }
+  box.innerHTML = data.map(a =>
+    '<div class="act-row"><span class="act-who">' + esc(ownerName(a.actor_id)) + '</span>' +
+    '<span class="act-what">' + esc(activityText(a)) + '</span>' +
+    '<span class="act-when">' + esc(new Date(a.created_at).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' })) + '</span></div>'
+  ).join('');
 }
 
 function listItems(arr, empty) {
@@ -427,8 +734,9 @@ function listItems(arr, empty) {
 }
 
 function sheetHtml(lead) {
-  const cls = scoreClass(lead.score || 0);
+  const cls = scoreClass(leadScore(lead));
   const audit = lead.audit || {};
+  const reviewed = !!lead.report_reviewed_at;
 
   const factsHtml = (lead.facts || []).map(f => {
     const confirmed = f.confirmed === true;
@@ -437,14 +745,12 @@ function sheetHtml(lead) {
     const source = confirmed && f.source
       ? esc(f.source) + (f.measured_at ? ' · ' + esc(f.measured_at) : '')
       : 'لسه ما اتقاسش';
-
     return '<div class="bd-row' + (confirmed ? '' : ' is-unconfirmed') + '">' +
       '<div class="bd-head"><span class="bd-label">' + esc(f.label) + '</span>' +
       '<span class="bd-pts">' + (confirmed ? '<b>' + f.points + '</b> / ' + f.weight : 'مش داخل في السكور') + '</span></div>' +
       '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
       '<p class="fact-value">' + value + '</p>' +
-      '<p class="bd-note">' + source + '</p>' +
-    '</div>';
+      '<p class="bd-note">' + source + '</p></div>';
   }).join('');
 
   const s = lead.signals || {};
@@ -455,40 +761,45 @@ function sheetHtml(lead) {
 
   const waNumber = digitsOnly(lead.whatsapp);
   const waLink = waNumber ? 'https://wa.me/' + waNumber + '?text=' + encodeURIComponent(lead.draft_message || '') : '';
-  const reviewed = !!lead.report_reviewed_at;
 
-  const statusOptions = STATUS.map(s2 =>
-    '<option value="' + s2.key + '"' + (s2.key === lead.status ? ' selected' : '') + '>' + s2.label + '</option>'
+  const statusOptions = STATUS.map(x =>
+    '<option value="' + x.key + '"' + (x.key === lead.status ? ' selected' : '') + '>' + x.label + '</option>'
   ).join('');
+
+  const lastTouch = lead.last_touch_at
+    ? daysSince(lead.last_touch_at) + ' يوم'
+    : 'مفيش';
 
   return '<section class="hero">' +
     '<div class="hero-top">' +
-      '<div class="hero-score ' + cls + '">' + (lead.score ?? '—') + '<small>من 100</small></div>' +
+      '<div class="hero-score ' + cls + '">' + leadScore(lead) + '<small>من 100</small></div>' +
       '<div class="hero-text">' +
         '<h2 class="hero-name" id="sheetTitle">' + esc(lead.name) +
-          (lead.is_sample ? '<span class="tag-sample">نموذج</span>' : '') + '</h2>' +
+          (lead.is_sample ? '<span class="tag-sample">نموذج</span>' : '') +
+          (lead.excluded ? '<span class="tag-excluded">مستبعد</span>' : '') + '</h2>' +
         '<p class="hero-meta">' + esc(cityLabel(lead.city)) + ' · ' + esc(lead.category || '') + '</p>' +
+        '<p class="hero-meta">المسؤول: ' + esc(ownerName(lead.owner_id)) + ' · آخر حركة: ' + esc(lastTouch) + '</p>' +
       '</div>' +
     '</div>' +
     (audit.summary ? '<p class="hero-summary">' + esc(audit.summary) + '</p>' : '') +
     '<div class="hero-actions">' +
-      '<label class="status-pick"><span>الحالة</span>' +
-        '<select data-status-select>' + statusOptions + '</select></label>' +
-      '<div class="review-flag ' + (reviewed ? 'ok' : 'pending') + '">' +
-        (reviewed ? 'التقرير اتراجع ✓' : 'التقرير مستني مراجعة') + '</div>' +
+      '<label class="status-pick"><span>الحالة</span><select data-status-select>' + statusOptions + '</select></label>' +
+      (isManager()
+        ? '<button class="btn small ' + (reviewed ? 'ghost' : 'primary') + '" type="button" data-review="1">' +
+            (reviewed ? 'إلغاء الاعتماد' : 'اعتماد التقرير') + '</button>'
+        : '<div class="review-flag ' + (reviewed ? 'ok' : 'pending') + '">' +
+            (reviewed ? 'التقرير معتمد ✓' : 'مستني اعتماد المدير') + '</div>') +
     '</div>' +
   '</section>' +
 
-  '<section class="section"><h3>السكور — من الحقائق المؤكدة بس</h3>' +
-    '<div class="panel">' +
-      '<div class="coverage-bar"><span>' + (coverage(lead) === 100 ? 'كل أبعاد السكور متقاسة' : 'أبعاد السكور المتقاسة ' + coverage(lead) + '%') + ' · الباقي في «يحتاج تأكيد» تحت</span>' +
-        '<div class="bar"><i style="width:' + coverage(lead) + '%"></i></div></div>' +
-      (factsHtml || '<p class="bd-note">مفيش حقائق متقاسة على الليد ده.</p>') +
-      (lead.ai_visibility != null
-        ? '<div class="ai-vis"><span>ظهور في الذكاء الاصطناعي</span><b>' + lead.ai_visibility + '/100</b></div>'
-        : '') +
-    '</div>' +
-  '</section>' +
+  '<section class="section"><h3>السكور — من الحقائق المؤكدة بس</h3><div class="panel">' +
+    '<div class="coverage-bar"><span>' + (coverage(lead) === 100 ? 'كل أبعاد السكور متقاسة' : 'أبعاد السكور المتقاسة ' + coverage(lead) + '%') +
+      ' · الباقي في «يحتاج تأكيد» تحت</span>' +
+      '<div class="bar"><i style="width:' + coverage(lead) + '%"></i></div></div>' +
+    (factsHtml || '<p class="bd-note">مفيش حقائق متقاسة على الليد ده.</p>') +
+    (lead.ai_visibility != null
+      ? '<div class="ai-vis"><span>ظهور في الذكاء الاصطناعي</span><b>' + lead.ai_visibility + '/100</b></div>' : '') +
+  '</div></section>' +
 
   (signals ? '<section class="section"><h3>الإشارات</h3><div class="signals">' + signals + '</div></section>' : '') +
 
@@ -509,8 +820,24 @@ function sheetHtml(lead) {
       '<button class="btn primary" type="button" data-copy="1"' + (reviewed ? '' : ' disabled') + '>نسخ الرسالة</button>' +
       (waLink && reviewed ? '<a class="btn ghost" href="' + esc(waLink) + '" target="_blank" rel="noopener">فتح واتساب</a>' : '') +
     '</div>' +
-    (!reviewed ? '<p class="note">الرسالة مش جاهزة للإرسال قبل ما حد من الفريق يراجع التقرير.</p>' : '') +
-  '</div></section>';
+    (!reviewed ? '<p class="note">الرسالة مش جاهزة للإرسال قبل ما المدير يعتمد التقرير.</p>' : '') +
+  '</div></section>' +
+
+  '<section class="section"><h3>سجل الليد</h3><div class="panel">' +
+    '<div id="timeline"><p class="muted">بيتحمّل...</p></div>' +
+    '<form id="noteForm" class="note-form">' +
+      '<input id="noteBody" type="text" placeholder="اكتب ملاحظة أو نتيجة مكالمة">' +
+      '<button class="btn small primary" id="noteBtn" type="submit">أضف</button>' +
+    '</form>' +
+  '</div></section>' +
+
+  (isManager()
+    ? '<section class="section"><h3>الاستبعاد</h3><div class="panel">' +
+        '<p class="bd-note">الليد المستبعد مش بيظهر في القايمة ولا في الفانل، ومش هيتحسب كليد جديد تاني.</p>' +
+        '<button class="btn ' + (lead.excluded ? 'ghost' : 'danger') + ' wide" type="button" data-exclude="1">' +
+          (lead.excluded ? 'رجّع الليد للقايمة' : 'استبعد الليد') + '</button>' +
+      '</div></section>'
+    : '');
 }
 
 function copyText(text, btn) {
@@ -540,4 +867,5 @@ function fallbackCopy(text, done) {
   if (ok) done(); else toast('مش قادر أنسخ — حدد النص وانسخه بإيدك');
 }
 
+setView('leads');
 boot();
