@@ -476,7 +476,7 @@ function render() {
           (l.excluded ? '<span class="tag-excluded">مستبعد</span>' : '') +
         '</span>' +
         '<span class="lead-meta">' + esc(cityLabel(l.city)) + ' · ' + esc(l.category || '') +
-          '<span class="coverage-pill' + (coverage(l) < 90 ? ' thin' : '') + '">' + coverage(l) + '% متقاس</span>' +
+          '<span class="coverage-pill' + (coverage(l) < 100 ? ' thin' : '') + '">' + coverage(l) + '% متقاس</span>' +
           '<span class="status-pill st-' + esc(l.status) + '">' + esc(STATUS_LABEL[l.status] || l.status) + '</span>' +
           (reviewed ? '<span class="review-pill ok">معتمد</span>' : '') +
           (isManager() ? '<span class="owner-pill">' + esc(ownerName(l.owner_id)) + '</span>' : '') +
@@ -875,7 +875,7 @@ function sheetHtml(lead) {
       '</div>' +
     '</div>' +
     (audit.summary ? '<p class="hero-summary">' + esc(audit.summary) + '</p>' : '') +
-    (coverage(lead) < 90
+    (coverage(lead) < 100
       ? '<p class="thin-note">الصورة ناقصة — متقاس ' + coverage(lead) + '% بس من الأبعاد. الباقي في «يحتاج تأكيد» تحت، والسكور مش بيحسبه.</p>'
       : '') +
     '<div class="hero-actions">' +
