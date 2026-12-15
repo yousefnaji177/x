@@ -130,6 +130,44 @@ function socialsHtml(lead) {
   '</div></section>';
 }
 
+function adsHtml(lead) {
+  const ads = lead.ads || {};
+  const g = ads.google || null;
+  const m = ads.meta || null;
+  const rows = [];
+
+  if (g && g.status === 'measured') {
+    rows.push('<div class="social-row found"><span class="soc-name">جوجل</span>' +
+      '<a class="soc-handle" href="' + esc(g.source) + '" target="_blank" rel="noopener">' + esc(String(g.ads)) + ' إعلان</a>' +
+      '<span class="soc-count">قياس ' + esc(g.measured_at || '') + '</span></div>');
+  } else if (g && g.status === 'confirmed_zero') {
+    rows.push('<div class="social-row found"><span class="soc-name">جوجل</span>' +
+      '<a class="soc-handle" href="' + esc(g.source) + '" target="_blank" rel="noopener">صفر إعلان للنطاق ده</a>' +
+      '<span class="soc-count">قياس ' + esc(g.measured_at || '') + '</span></div>');
+  } else {
+    rows.push('<div class="social-row missing"><span class="soc-name">جوجل</span>' +
+      '<span class="soc-state">' + esc((g && g.reason) || 'النطاق مش متأكد بعد — يحتاج تأكيد') + '</span></div>');
+  }
+
+  if (m && m.status === 'measured') {
+    rows.push('<div class="social-row found"><span class="soc-name">ميتا</span>' +
+      '<a class="soc-handle" href="' + esc(m.source) + '" target="_blank" rel="noopener">' + esc(String(m.active_ads)) + ' إعلان نشط</a>' +
+      '<span class="soc-count">قياس ' + esc(m.measured_at || '') + '</span></div>');
+  } else if (m && m.status === 'confirmed_zero_active') {
+    rows.push('<div class="social-row found"><span class="soc-name">ميتا</span>' +
+      '<a class="soc-handle" href="' + esc(m.source) + '" target="_blank" rel="noopener">صفر إعلان نشط</a>' +
+      '<span class="soc-count">قياس ' + esc(m.measured_at || '') + '</span></div>');
+  } else {
+    rows.push('<div class="social-row missing"><span class="soc-name">ميتا</span>' +
+      '<span class="soc-state">' + esc((m && m.reason) || 'مش مربوطة بصفحة ميتا — يحتاج تأكيد') + '</span></div>');
+  }
+
+  return '<section class="section"><h3>الإعلانات — من المكتبات العامة</h3><div class="panel">' +
+    '<div class="social-list">' + rows.join('') + '</div>' +
+    '<p class="note">المصدر: Google Ads Transparency و Meta Ad Library، مقروءة من غير تسجيل دخول. الصفر معناه مفيش إعلان للنطاق أو الصفحة دي — مش إن المتجر مش بيعمل إعلانات. اللي مش متقاس بيقول «يحتاج تأكيد»، وعمره ما يتحسب صفر.</p>' +
+  '</div></section>';
+}
+
 function isUnmeasured(v) {
   if (v == null) return true;
   const s = String(v).trim();
@@ -322,7 +360,7 @@ async function loadAll() {
 
   const [{ data: leads, error: leadsErr }, { data: people }] = await Promise.all([
     db.from('leads_scored')
-      .select('id, name, city, category, platform, whatsapp, website, score, score_confirmed, weight_confirmed, weight_total, ai_visibility, facts, signals, audit, draft_message, status, owner_id, last_touch_at, report_reviewed_at, report_reviewed_by, is_sample, excluded, excluded_reason, is_client, socials, assigned_at')
+      .select('id, name, city, category, platform, whatsapp, website, score, score_confirmed, weight_confirmed, weight_total, ai_visibility, facts, signals, audit, draft_message, status, owner_id, last_touch_at, report_reviewed_at, report_reviewed_by, is_sample, excluded, excluded_reason, is_client, socials, ads, assigned_at')
       .order('score_confirmed', { ascending: false })
       .limit(500),
     db.from('profiles').select('id, email, full_name, role')
@@ -911,6 +949,8 @@ function sheetHtml(lead) {
   (signals ? '<section class="section"><h3>الإشارات</h3><div class="signals">' + signals + '</div></section>' : '') +
 
   socialsHtml(lead) +
+
+  adsHtml(lead) +
 
   '<section class="section"><h3>الأوديت</h3><div class="panel">' +
     '<div class="audit-block"><div class="audit-title"><i class="dot warn"></i> المشاكل</div>' +
