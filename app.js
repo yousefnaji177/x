@@ -28,6 +28,7 @@ const state = {
 
 const $ = id => document.getElementById(id);
 const el = {
+  bootView: $('bootView'), bootMsg: $('bootMsg'), bootDetail: $('bootDetail'), retryBtn: $('retryBtn'),
   authView: $('authView'), appView: $('appView'),
   loginForm: $('loginForm'), email: $('email'), password: $('password'),
   loginBtn: $('loginBtn'), authMsg: $('authMsg'),
@@ -64,16 +65,79 @@ function authMsg(text, isError) {
   el.authMsg.classList.toggle('err', !!isError);
 }
 
-async function boot() {
-  const { data } = await db.auth.getSession();
-  if (data.session) return start(data.session);
-  showLogin();
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function showBoot(msg) {
+  el.bootView.hidden = false;
+  el.authView.hidden = true;
+  el.appView.hidden = true;
+  el.sheet.hidden = true;
+  el.bootMsg.textContent = msg || 'بيفتح...';
+  el.retryBtn.hidden = true;
+  el.bootDetail.textContent = '';
+}
+
+function showBootError(detail) {
+  el.bootView.hidden = false;
+  el.authView.hidden = true;
+  el.appView.hidden = true;
+  el.bootMsg.textContent = 'مش قادر أحمّل حسابك';
+  el.bootDetail.textContent = detail || '';
+  el.retryBtn.hidden = false;
 }
 
 function showLogin() {
+  el.bootView.hidden = true;
   el.authView.hidden = false;
   el.appView.hidden = true;
   el.sheet.hidden = true;
+}
+
+el.retryBtn.addEventListener('click', () => boot());
+
+function tokenIsStale(session) {
+  if (!session || !session.access_token) return true;
+  if (!session.expires_at) return false;
+  return session.expires_at * 1000 < Date.now() + 60 * 1000;
+}
+
+async function freshSession(session) {
+  if (!tokenIsStale(session)) return session;
+  const { data, error } = await db.auth.refreshSession();
+  if (!error && data && data.session) return data.session;
+  return session;
+}
+
+async function fetchProfile(userId) {
+  let lastError = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const { data, error } = await db
+      .from('profiles')
+      .select('id, email, full_name, role, active')
+      .eq('id', userId)
+      .maybeSingle();
+
+    if (!error && data) return { profile: data, error: null };
+    lastError = error;
+    if (error && /jwt|token|401|expired/i.test(error.message)) {
+      await db.auth.refreshSession();
+    }
+    await sleep(600 * (attempt + 1));
+  }
+  return { profile: null, error: lastError };
+}
+
+async function boot() {
+  showBoot();
+  try {
+    const { data } = await db.auth.getSession();
+    if (!data.session) return showLogin();
+    const session = await freshSession(data.session);
+    if (!session) return showLogin();
+    return start(session);
+  } catch (e) {
+    return showBootError(e && e.message ? e.message : '');
+  }
 }
 
 el.loginForm.addEventListener('submit', async e => {
@@ -108,27 +172,30 @@ db.auth.onAuthStateChange((event, session) => {
 });
 
 async function start(session) {
-  el.authView.hidden = true;
-  el.appView.hidden = false;
+  showBoot('بجيب حسابك...');
 
-  const { data: profile, error } = await db
-    .from('profiles')
-    .select('id, email, full_name, role, active')
-    .eq('id', session.user.id)
-    .maybeSingle();
+  const { profile, error } = await fetchProfile(session.user.id);
 
-  if (error || !profile) {
-    el.error.hidden = false;
-    el.error.textContent = 'مفيش صلاحية على الحساب ده. كلّم المدير يضيفك للفريق.';
-    await db.auth.signOut();
+  if (!profile) {
+    if (error) {
+      showBootError(error.message || '');
+      return;
+    }
+    showBoot();
+    el.bootMsg.textContent = 'مفيش صلاحية على الحساب ده. كلّم المدير يضيفك للفريق.';
+    el.retryBtn.hidden = false;
     return;
   }
   if (profile.active === false) {
-    el.error.hidden = false;
-    el.error.textContent = 'حسابك موقوف. كلّم المدير.';
-    await db.auth.signOut();
+    showBoot();
+    el.bootMsg.textContent = 'حسابك موقوف. كلّم المدير.';
+    el.retryBtn.hidden = false;
     return;
   }
+
+  el.bootView.hidden = true;
+  el.authView.hidden = true;
+  el.appView.hidden = false;
 
   state.profile = profile;
   el.whoName.textContent = profile.full_name || profile.email;
@@ -149,6 +216,9 @@ el.whoBtn.addEventListener('click', async () => {
 
 async function loadLeads() {
   el.error.hidden = true;
+  if (!state.leads.length) {
+    el.list.innerHTML = '<p class="loading-row">بجيب الليدز...</p>';
+  }
   const { data, error } = await db
     .from('stores')
     .select('id, name, city, category, platform, whatsapp, website, score, ai_visibility, breakdown, signals, audit, draft_message, status, owner_id, last_touch_at, report_reviewed_at, is_sample')
@@ -158,6 +228,7 @@ async function loadLeads() {
   if (error) {
     el.error.hidden = false;
     el.error.textContent = 'مش قادر أجيب الليدز: ' + error.message;
+    el.list.innerHTML = '';
     return;
   }
 
