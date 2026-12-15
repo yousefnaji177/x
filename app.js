@@ -1,349 +1,431 @@
-(function () {
-  'use strict';
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
 
-  var state = {
-    leads: [],
-    meta: {},
-    city: 'all',
-    category: 'all',
-    q: ''
-  };
+const SUPABASE_URL = 'https://rllrkvbiqqxseyvlyaej.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_KZidZ7Ycn1T2M10zDZ2-mg_x-WHw7u1';
 
-  var el = {
-    list: document.getElementById('list'),
-    empty: document.getElementById('empty'),
-    error: document.getElementById('error'),
-    counter: document.getElementById('counter'),
-    sub: document.getElementById('sub'),
-    banner: document.getElementById('sampleBanner'),
-    city: document.getElementById('cityFilter'),
-    category: document.getElementById('categoryFilter'),
-    search: document.getElementById('searchInput'),
-    sheet: document.getElementById('sheet'),
-    sheetBody: document.getElementById('sheetBody'),
-    close: document.getElementById('closeBtn'),
-    toast: document.getElementById('toast'),
-    footNote: document.getElementById('footNote')
-  };
+const db = createClient(SUPABASE_URL, SUPABASE_KEY, {
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+});
 
-  function esc(s) {
-    return String(s == null ? '' : s)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+const STATUS = [
+  { key: 'new', label: 'جديد' },
+  { key: 'contacted', label: 'تم التواصل' },
+  { key: 'replied', label: 'رد' },
+  { key: 'meeting', label: 'اجتماع' },
+  { key: 'client', label: 'عميل' },
+  { key: 'rejected', label: 'مرفوض' }
+];
+const STATUS_LABEL = Object.fromEntries(STATUS.map(s => [s.key, s.label]));
+
+const state = {
+  profile: null,
+  leads: [],
+  city: 'all',
+  category: 'all',
+  status: 'all',
+  q: ''
+};
+
+const $ = id => document.getElementById(id);
+const el = {
+  authView: $('authView'), appView: $('appView'),
+  loginForm: $('loginForm'), email: $('email'), password: $('password'),
+  loginBtn: $('loginBtn'), authMsg: $('authMsg'),
+  whoBtn: $('whoBtn'), whoName: $('whoName'), whoRole: $('whoRole'),
+  funnel: $('funnel'), sub: $('sub'),
+  city: $('cityFilter'), category: $('categoryFilter'), status: $('statusFilter'),
+  search: $('searchInput'),
+  list: $('list'), empty: $('empty'), error: $('error'),
+  banner: $('sampleBanner'), footNote: $('footNote'),
+  sheet: $('sheet'), sheetBody: $('sheetBody'), close: $('closeBtn'),
+  toast: $('toast')
+};
+
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+function scoreClass(n) { return n >= 80 ? 'hi' : n >= 60 ? 'mid' : 'lo'; }
+function digitsOnly(s) { return String(s || '').replace(/[^0-9]/g, ''); }
+
+function toast(text) {
+  el.toast.textContent = text;
+  el.toast.hidden = false;
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { el.toast.hidden = true; }, 2000);
+}
+
+/* ---------------- auth ---------------- */
+
+function authMsg(text, isError) {
+  el.authMsg.textContent = text;
+  el.authMsg.hidden = !text;
+  el.authMsg.classList.toggle('err', !!isError);
+}
+
+async function boot() {
+  const { data } = await db.auth.getSession();
+  if (data.session) return start(data.session);
+  showLogin();
+}
+
+function showLogin() {
+  el.authView.hidden = false;
+  el.appView.hidden = true;
+  el.sheet.hidden = true;
+}
+
+el.loginForm.addEventListener('submit', async e => {
+  e.preventDefault();
+  authMsg('');
+  el.loginBtn.disabled = true;
+  el.loginBtn.textContent = 'بيتحقق...';
+  const { data, error } = await db.auth.signInWithPassword({
+    email: el.email.value.trim(),
+    password: el.password.value
+  });
+  el.loginBtn.disabled = false;
+  el.loginBtn.textContent = 'دخول';
+  if (error) {
+    authMsg(loginErrorText(error), true);
+    return;
+  }
+  el.password.value = '';
+  start(data.session);
+});
+
+function loginErrorText(error) {
+  const m = (error.message || '').toLowerCase();
+  if (m.includes('invalid login')) return 'الإيميل أو الباسورد غلط.';
+  if (m.includes('email not confirmed')) return 'الحساب لسه مش متأكد. افتح لينك الدعوة في الإيميل الأول.';
+  if (m.includes('rate limit') || m.includes('too many')) return 'محاولات كتير. استنى شوية وجرب تاني.';
+  return 'مش قادر أسجل الدخول: ' + (error.message || 'خطأ غير معروف');
+}
+
+db.auth.onAuthStateChange((event, session) => {
+  if (event === 'SIGNED_OUT' || !session) showLogin();
+});
+
+async function start(session) {
+  el.authView.hidden = true;
+  el.appView.hidden = false;
+
+  const { data: profile, error } = await db
+    .from('profiles')
+    .select('id, email, full_name, role, active')
+    .eq('id', session.user.id)
+    .maybeSingle();
+
+  if (error || !profile) {
+    el.error.hidden = false;
+    el.error.textContent = 'مفيش صلاحية على الحساب ده. كلّم المدير يضيفك للفريق.';
+    await db.auth.signOut();
+    return;
+  }
+  if (profile.active === false) {
+    el.error.hidden = false;
+    el.error.textContent = 'حسابك موقوف. كلّم المدير.';
+    await db.auth.signOut();
+    return;
   }
 
-  function scoreClass(n) {
-    if (n >= 80) return 'hi';
-    if (n >= 60) return 'mid';
-    return 'lo';
+  state.profile = profile;
+  el.whoName.textContent = profile.full_name || profile.email;
+  el.whoRole.textContent = profile.role === 'manager' ? 'مدير' : 'سيلز';
+  el.whoRole.className = 'who-role ' + (profile.role === 'manager' ? 'manager' : 'rep');
+  el.sub.textContent = profile.role === 'manager' ? 'كل الليدز' : 'الليدز بتاعتك';
+
+  buildStatusFilter();
+  await loadLeads();
+}
+
+el.whoBtn.addEventListener('click', async () => {
+  const out = confirm('تسجيل خروج؟');
+  if (out) await db.auth.signOut();
+});
+
+/* ---------------- data ---------------- */
+
+async function loadLeads() {
+  el.error.hidden = true;
+  const { data, error } = await db
+    .from('stores')
+    .select('id, name, city, category, platform, whatsapp, website, score, ai_visibility, breakdown, signals, audit, draft_message, status, owner_id, last_touch_at, report_reviewed_at, is_sample')
+    .order('score', { ascending: false })
+    .limit(500);
+
+  if (error) {
+    el.error.hidden = false;
+    el.error.textContent = 'مش قادر أجيب الليدز: ' + error.message;
+    return;
   }
 
-  function digitsOnly(s) {
-    return String(s || '').replace(/[^0-9]/g, '');
+  state.leads = data || [];
+  buildFilters();
+  renderFunnel();
+  render();
+}
+
+function uniq(arr) {
+  const seen = new Set(), out = [];
+  arr.forEach(v => { if (v && !seen.has(v)) { seen.add(v); out.push(v); } });
+  return out.sort((a, b) => a.localeCompare(b, 'ar'));
+}
+
+function fillSelect(select, allLabel, values, keep) {
+  const cur = keep ? select.value : 'all';
+  select.innerHTML = '<option value="all">' + esc(allLabel) + '</option>' +
+    values.map(v => '<option value="' + esc(v) + '">' + esc(v) + '</option>').join('');
+  select.value = values.includes(cur) ? cur : 'all';
+}
+
+function buildFilters() {
+  fillSelect(el.city, 'كل المدن', uniq(state.leads.map(l => l.city)), true);
+  fillSelect(el.category, 'كل الفئات', uniq(state.leads.map(l => l.category)), true);
+}
+
+function buildStatusFilter() {
+  fillSelect(el.status, 'كل الحالات', STATUS.map(s => s.label), true);
+}
+
+function renderFunnel() {
+  const counts = {};
+  STATUS.forEach(s => counts[s.key] = 0);
+  state.leads.forEach(l => { counts[l.status] = (counts[l.status] || 0) + 1; });
+
+  el.funnel.innerHTML = STATUS.map(s =>
+    '<div class="funnel-cell' + (state.status === s.label ? ' on' : '') + '" data-status="' + s.key + '">' +
+      '<b>' + counts[s.key] + '</b><span>' + s.label + '</span>' +
+    '</div>'
+  ).join('');
+}
+
+el.funnel.addEventListener('click', e => {
+  const cell = e.target.closest('.funnel-cell');
+  if (!cell) return;
+  const key = cell.getAttribute('data-status');
+  const label = STATUS_LABEL[key];
+  state.status = state.status === label ? 'all' : label;
+  el.status.value = state.status;
+  renderFunnel();
+  render();
+});
+
+/* ---------------- list ---------------- */
+
+function visibleLeads() {
+  const q = state.q.trim();
+  return state.leads.filter(l => {
+    if (state.city !== 'all' && l.city !== state.city) return false;
+    if (state.category !== 'all' && l.category !== state.category) return false;
+    if (state.status !== 'all' && STATUS_LABEL[l.status] !== state.status) return false;
+    if (q && String(l.name).indexOf(q) === -1) return false;
+    return true;
+  });
+}
+
+function render() {
+  const leads = visibleLeads();
+  el.sub.textContent = (state.profile.role === 'manager' ? 'كل الليدز' : 'الليدز بتاعتك') + ' · ' + leads.length;
+
+  const samples = leads.filter(l => l.is_sample).length;
+  if (samples) {
+    el.banner.hidden = false;
+    el.banner.innerHTML = '<strong>بيانات تجريبية.</strong> ' + samples + ' ليد من القايمة دي نماذج، ' +
+      'مش متاجر حقيقية. لما التشغيل الحقيقي ينزل، الليدز الحقيقية هتظهر جنبها.';
+  } else {
+    el.banner.hidden = true;
   }
 
-  function toast(text) {
-    el.toast.textContent = text;
-    el.toast.hidden = false;
-    clearTimeout(toast._t);
-    toast._t = setTimeout(function () { el.toast.hidden = true; }, 1800);
+  if (!leads.length) {
+    el.list.innerHTML = '';
+    el.empty.hidden = false;
+    return;
   }
+  el.empty.hidden = true;
 
-  /* ---------- data ---------- */
+  el.list.innerHTML = leads.map(l => {
+    const why = (l.audit && l.audit.summary) ? l.audit.summary : '';
+    return '<button class="lead" type="button" data-id="' + esc(l.id) + '">' +
+      '<span class="score ' + scoreClass(l.score || 0) + '">' + (l.score ?? '—') + '</span>' +
+      '<span class="lead-main">' +
+        '<span class="lead-name">' + esc(l.name) +
+          (l.is_sample ? '<span class="tag-sample">نموذج</span>' : '') +
+        '</span>' +
+        '<span class="lead-meta">' + esc(l.city || '') + ' · ' + esc(l.category || '') +
+          '<span class="status-pill st-' + esc(l.status) + '">' + esc(STATUS_LABEL[l.status] || l.status) + '</span>' +
+        '</span>' +
+        (why ? '<span class="lead-why">' + esc(why) + '</span>' : '') +
+      '</span>' +
+      '<span class="chev" aria-hidden="true">' +
+        '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>' +
+      '</span>' +
+    '</button>';
+  }).join('');
+}
 
-  function init() {
-    fetch('leads.json', { cache: 'no-store' })
-      .then(function (res) {
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        return res.json();
-      })
-      .then(function (data) {
-        state.meta = data.meta || {};
-        state.leads = (data.leads || [])
-          .filter(function (l) { return l && typeof l.score === 'number'; })
-          .sort(function (a, b) { return b.score - a.score; });
-        renderMeta();
-        buildFilters();
-        render();
-        openFromHash();
-      })
-      .catch(function (err) {
-        el.error.hidden = false;
-        el.error.textContent = 'مش قادر أحمّل ملف leads.json (' + err.message + '). اتأكد إن الملف موجود في نفس فولدر الصفحة.';
-        el.counter.textContent = '';
-      });
-  }
+el.list.addEventListener('click', e => {
+  const btn = e.target.closest('.lead');
+  if (btn) openLead(btn.getAttribute('data-id'));
+});
 
-  function renderMeta() {
-    var meta = state.meta;
-    var isSample = meta.is_sample === true;
+el.city.addEventListener('change', () => { state.city = el.city.value; render(); });
+el.category.addEventListener('change', () => { state.category = el.category.value; render(); });
+el.status.addEventListener('change', () => { state.status = el.status.value; renderFunnel(); render(); });
+el.search.addEventListener('input', () => { state.q = el.search.value; render(); });
 
-    el.counter.textContent = state.leads.length + ' ليد';
+/* ---------------- detail ---------------- */
 
-    if (meta.generated_at) {
-      el.sub.textContent = 'آخر تحديث ' + meta.generated_at;
-    }
+function openLead(id) {
+  const lead = state.leads.find(l => l.id === id);
+  if (!lead) return;
+  el.sheetBody.innerHTML = sheetHtml(lead);
+  el.sheet.hidden = false;
+  document.body.classList.add('locked');
+  el.sheet.scrollTop = 0;
 
-    if (isSample) {
-      el.banner.hidden = false;
-      el.banner.innerHTML =
-        '<strong>بيانات تجريبية.</strong> الليدز اللي تحت أمثلة عشان تشوف شكل الأداة، ' +
-        'مش متاجر حقيقية. أول ما التشغيل الحقيقي ينزل، بنستبدل ملف <code>leads.json</code> وبس.';
-      el.footNote.innerHTML = 'الليدز دي نماذج من ملف <code>leads.json</code> — استبدل الملف وهتتحدث القايمة.';
-    } else {
-      el.banner.hidden = true;
-      el.footNote.innerHTML = 'البيانات من ملف <code>leads.json</code>';
-    }
-  }
+  const copyBtn = el.sheetBody.querySelector('[data-copy]');
+  if (copyBtn) copyBtn.addEventListener('click', () => copyText(lead.draft_message || '', copyBtn));
 
-  function buildFilters() {
-    var cities = uniq(state.leads.map(function (l) { return l.city; }));
-    var cats = uniq(state.leads.map(function (l) { return l.category; }));
+  const statusSel = el.sheetBody.querySelector('[data-status-select]');
+  if (statusSel) statusSel.addEventListener('change', () => changeStatus(lead, statusSel));
+}
 
-    fillSelect(el.city, 'كل المدن', cities);
-    fillSelect(el.category, 'كل الفئات', cats);
-  }
+function closeSheet() {
+  el.sheet.hidden = true;
+  document.body.classList.remove('locked');
+}
+el.close.addEventListener('click', closeSheet);
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !el.sheet.hidden) closeSheet();
+});
 
-  function uniq(arr) {
-    var seen = {};
-    var out = [];
-    arr.forEach(function (v) {
-      if (v && !seen[v]) { seen[v] = 1; out.push(v); }
-    });
-    return out.sort(function (a, b) { return a.localeCompare(b, 'ar'); });
-  }
+async function changeStatus(lead, select) {
+  const next = select.value;
+  select.disabled = true;
+  const { error } = await db.from('stores')
+    .update({ status: next, last_touch_at: new Date().toISOString() })
+    .eq('id', lead.id);
+  select.disabled = false;
+  if (error) { toast('مش قادر أحدّث الحالة: ' + error.message); return; }
+  lead.status = next;
+  lead.last_touch_at = new Date().toISOString();
+  toast('الحالة اتحدثت: ' + (STATUS_LABEL[next] || next));
+  renderFunnel();
+  render();
+}
 
-  function fillSelect(select, allLabel, values) {
-    var html = '<option value="all">' + esc(allLabel) + '</option>';
-    values.forEach(function (v) {
-      html += '<option value="' + esc(v) + '">' + esc(v) + '</option>';
-    });
-    select.innerHTML = html;
-  }
+function listItems(arr, empty) {
+  if (!arr || !arr.length) return '<li class="muted">' + esc(empty || 'مفيش') + '</li>';
+  return arr.map(t => '<li>' + esc(t) + '</li>').join('');
+}
 
-  /* ---------- list ---------- */
+function sheetHtml(lead) {
+  const cls = scoreClass(lead.score || 0);
+  const audit = lead.audit || {};
 
-  function visibleLeads() {
-    var q = state.q.trim();
-    return state.leads.filter(function (l) {
-      if (state.city !== 'all' && l.city !== state.city) return false;
-      if (state.category !== 'all' && l.category !== state.category) return false;
-      if (q && String(l.name).indexOf(q) === -1) return false;
-      return true;
-    });
-  }
+  const breakdown = (lead.breakdown || []).map(b => {
+    const pct = b.max ? Math.round((b.points / b.max) * 100) : 0;
+    return '<div class="bd-row">' +
+      '<div class="bd-head"><span class="bd-label">' + esc(b.label) + '</span>' +
+      '<span class="bd-pts"><b>' + b.points + '</b> / ' + b.max + '</span></div>' +
+      '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
+      (b.note ? '<p class="bd-note">' + esc(b.note) + '</p>' : '') +
+    '</div>';
+  }).join('');
 
-  function render() {
-    var leads = visibleLeads();
-    el.counter.textContent = leads.length + ' ليد';
+  const s = lead.signals || {};
+  const signals = [
+    ['المنصة', s.platform], ['المتابعين', s.followers], ['المنتجات', s.products],
+    ['آخر إعلان', s.last_ad], ['التقييم', s.rating]
+  ].filter(r => r[1]).map(r =>
+    '<div class="signal"><span>' + esc(r[0]) + '</span><b>' + esc(r[1]) + '</b></div>'
+  ).join('');
 
-    if (!leads.length) {
-      el.list.innerHTML = '';
-      el.empty.hidden = false;
-      return;
-    }
-    el.empty.hidden = true;
+  const waNumber = digitsOnly(lead.whatsapp);
+  const waLink = waNumber ? 'https://wa.me/' + waNumber + '?text=' + encodeURIComponent(lead.draft_message || '') : '';
+  const reviewed = !!lead.report_reviewed_at;
 
-    el.list.innerHTML = leads.map(function (l) {
-      var why = (l.audit && l.audit.summary) ? l.audit.summary : '';
-      return '' +
-        '<button class="lead" type="button" data-id="' + esc(l.id) + '">' +
-          '<span class="score ' + scoreClass(l.score) + '">' + l.score + '</span>' +
-          '<span class="lead-main">' +
-            '<span class="lead-name">' + esc(l.name) +
-              (l.sample ? '<span class="tag-sample">نموذج</span>' : '') +
-            '</span>' +
-            '<span class="lead-meta">' + esc(l.city) + ' · ' + esc(l.category) + '</span>' +
-            (why ? '<span class="lead-why">' + esc(why) + '</span>' : '') +
-          '</span>' +
-          '<span class="chev" aria-hidden="true">' +
-            '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>' +
-          '</span>' +
-        '</button>';
-    }).join('');
-  }
+  const statusOptions = STATUS.map(s2 =>
+    '<option value="' + s2.key + '"' + (s2.key === lead.status ? ' selected' : '') + '>' + s2.label + '</option>'
+  ).join('');
 
-  /* ---------- detail ---------- */
+  return '<section class="hero">' +
+    '<div class="hero-top">' +
+      '<div class="hero-score ' + cls + '">' + (lead.score ?? '—') + '<small>من 100</small></div>' +
+      '<div class="hero-text">' +
+        '<h2 class="hero-name" id="sheetTitle">' + esc(lead.name) +
+          (lead.is_sample ? '<span class="tag-sample">نموذج</span>' : '') + '</h2>' +
+        '<p class="hero-meta">' + esc(lead.city || '') + ' · ' + esc(lead.category || '') + '</p>' +
+      '</div>' +
+    '</div>' +
+    (audit.summary ? '<p class="hero-summary">' + esc(audit.summary) + '</p>' : '') +
+    '<div class="hero-actions">' +
+      '<label class="status-pick"><span>الحالة</span>' +
+        '<select data-status-select>' + statusOptions + '</select></label>' +
+      '<div class="review-flag ' + (reviewed ? 'ok' : 'pending') + '">' +
+        (reviewed ? 'التقرير اتراجع ✓' : 'التقرير مستني مراجعة') + '</div>' +
+    '</div>' +
+  '</section>' +
 
-  function openLead(id) {
-    var lead = null;
-    for (var i = 0; i < state.leads.length; i++) {
-      if (state.leads[i].id === id) { lead = state.leads[i]; break; }
-    }
-    if (!lead) return;
-
-    el.sheetBody.innerHTML = sheetHtml(lead);
-    el.sheet.hidden = false;
-    document.body.classList.add('locked');
-    el.sheet.scrollTop = 0;
-
-    var copyBtn = el.sheetBody.querySelector('[data-copy]');
-    if (copyBtn) {
-      copyBtn.addEventListener('click', function () { copyMessage(lead.message, copyBtn); });
-    }
-
-    try { history.replaceState(null, '', '#' + encodeURIComponent(lead.id)); } catch (e) {}
-  }
-
-  function openFromHash() {
-    var raw = (location.hash || '').replace(/^#/, '');
-    if (!raw) return;
-    var id = raw;
-    try { id = decodeURIComponent(raw); } catch (e) {}
-    openLead(id);
-  }
-
-  function closeSheet() {
-    el.sheet.hidden = true;
-    document.body.classList.remove('locked');
-    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
-  }
-
-  function sheetHtml(lead) {
-    var cls = scoreClass(lead.score);
-
-    var breakdown = (lead.breakdown || []).map(function (b) {
-      var pct = b.max ? Math.round((b.points / b.max) * 100) : 0;
-      return '' +
-        '<div class="bd-row">' +
-          '<div class="bd-head">' +
-            '<span class="bd-label">' + esc(b.label) + '</span>' +
-            '<span class="bd-pts"><b>' + b.points + '</b> / ' + b.max + '</span>' +
-          '</div>' +
-          '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
-          (b.note ? '<p class="bd-note">' + esc(b.note) + '</p>' : '') +
-        '</div>';
-    }).join('');
-
-    var s = lead.signals || {};
-    var signalRows = [
-      ['المنصة', s.platform],
-      ['المتابعين', s.followers],
-      ['المنتجات', s.products],
-      ['آخر إعلان', s.last_ad],
-      ['التقييم', s.rating]
-    ].filter(function (r) { return r[1]; }).map(function (r) {
-      return '<div class="signal"><span>' + esc(r[0]) + '</span><b>' + esc(r[1]) + '</b></div>';
-    }).join('');
-
-    var audit = lead.audit || {};
-    var adsList = listItems(audit.ads);
-    var pageList = listItems(audit.page);
-
-    var waNumber = digitsOnly(lead.whatsapp);
-    var waLink = waNumber
-      ? 'https://wa.me/' + waNumber + '?text=' + encodeURIComponent(lead.message || '')
-      : '';
-
-    return '' +
-      '<section class="hero">' +
-        '<div class="hero-top">' +
-          '<div class="hero-score ' + cls + '">' + lead.score + '<small>من 100</small></div>' +
-          '<div class="hero-text">' +
-            '<h2 class="hero-name" id="sheetTitle">' + esc(lead.name) +
-              (lead.sample ? '<span class="tag-sample">نموذج</span>' : '') +
-            '</h2>' +
-            '<p class="hero-meta">' + esc(lead.city) + ' · ' + esc(lead.category) +
-              (lead.sample ? ' · بيانات تجريبية' : '') + '</p>' +
-          '</div>' +
-        '</div>' +
-        (audit.summary ? '<p class="hero-summary">' + esc(audit.summary) + '</p>' : '') +
-      '</section>' +
-
-      '<section class="section">' +
-        '<h3>ليه السكور ده</h3>' +
-        '<div class="panel">' + breakdown + '</div>' +
-      '</section>' +
-
-      (signalRows
-        ? '<section class="section"><h3>الإشارات</h3><div class="signals">' + signalRows + '</div></section>'
+  '<section class="section"><h3>السكور</h3>' +
+    '<div class="panel">' +
+      (breakdown || '<p class="bd-note">مفيش تفصيل مسجل للسكور.</p>') +
+      (lead.ai_visibility != null
+        ? '<div class="ai-vis"><span>ظهور في الذكاء الاصطناعي</span><b>' + lead.ai_visibility + '/100</b></div>'
         : '') +
+    '</div>' +
+  '</section>' +
 
-      '<section class="section">' +
-        '<h3>الأوديت</h3>' +
-        '<div class="panel">' +
-          '<div class="audit-block">' +
-            '<div class="audit-title"><i class="dot warn"></i> الإعلانات</div>' +
-            '<ul class="audit-list">' + adsList + '</ul>' +
-          '</div>' +
-          '<div class="audit-block">' +
-            '<div class="audit-title"><i class="dot"></i> الصفحة والمتجر</div>' +
-            '<ul class="audit-list">' + pageList + '</ul>' +
-          '</div>' +
-        '</div>' +
-      '</section>' +
+  (signals ? '<section class="section"><h3>الإشارات</h3><div class="signals">' + signals + '</div></section>' : '') +
 
-      '<section class="section">' +
-        '<h3>رسالة الواتساب</h3>' +
-        '<div class="panel">' +
-          '<div class="msg">' + esc(lead.message) + '</div>' +
-          '<div class="actions">' +
-            '<button class="btn primary" type="button" data-copy="1">نسخ الرسالة</button>' +
-            (waLink
-              ? '<a class="btn ghost" href="' + esc(waLink) + '" target="_blank" rel="noopener">فتح واتساب</a>'
-              : '') +
-          '</div>' +
-          (lead.sample
-            ? '<p class="note">الرقم ده وهمي لأن الليد نموذج. في التشغيل الحقيقي هيكون رقم المتجر.</p>'
-            : '<p class="note">راجع الرسالة قبل الإرسال وعدّل اسمك أو أي تفصيلة تحبها.</p>') +
-        '</div>' +
-      '</section>';
+  '<section class="section"><h3>الأوديت</h3><div class="panel">' +
+    '<div class="audit-block"><div class="audit-title"><i class="dot warn"></i> المشاكل</div>' +
+      '<ul class="audit-list">' + listItems(audit.problems, 'مفيش مشاكل مسجلة') + '</ul></div>' +
+    '<div class="audit-block"><div class="audit-title"><i class="dot"></i> الفرص</div>' +
+      '<ul class="audit-list">' + listItems(audit.opportunities, 'مفيش فرص مسجلة') + '</ul></div>' +
+    '<div class="audit-block"><div class="audit-title"><i class="dot"></i> المصادر</div>' +
+      '<ul class="audit-list">' + listItems(audit.sources, 'مفيش مصادر') + '</ul></div>' +
+    '<div class="audit-block"><div class="audit-title"><i class="dot warn"></i> يحتاج تأكيد</div>' +
+      '<ul class="audit-list">' + listItems(audit.unconfirmed, 'مفيش حاجة محتاجة تأكيد') + '</ul></div>' +
+  '</div></section>' +
+
+  '<section class="section"><h3>رسالة الواتساب</h3><div class="panel">' +
+    '<div class="msg">' + esc(lead.draft_message || 'مفيش رسالة جاهزة.') + '</div>' +
+    '<div class="actions">' +
+      '<button class="btn primary" type="button" data-copy="1"' + (reviewed ? '' : ' disabled') + '>نسخ الرسالة</button>' +
+      (waLink && reviewed ? '<a class="btn ghost" href="' + esc(waLink) + '" target="_blank" rel="noopener">فتح واتساب</a>' : '') +
+    '</div>' +
+    (!reviewed ? '<p class="note">الرسالة مش جاهزة للإرسال قبل ما حد من الفريق يراجع التقرير.</p>' : '') +
+  '</div></section>';
+}
+
+function copyText(text, btn) {
+  const done = () => {
+    const old = btn.textContent;
+    btn.textContent = 'اتنسخت ✓';
+    setTimeout(() => { btn.textContent = old; }, 1600);
+    toast('الرسالة اتنسخت');
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+  } else {
+    fallbackCopy(text, done);
   }
+}
 
-  function listItems(arr) {
-    if (!arr || !arr.length) return '<li>مفيش ملاحظات مسجلة.</li>';
-    return arr.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('');
-  }
+function fallbackCopy(text, done) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.top = '-1000px';
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+  document.body.removeChild(ta);
+  if (ok) done(); else toast('مش قادر أنسخ — حدد النص وانسخه بإيدك');
+}
 
-  function copyMessage(text, btn) {
-    var done = function () {
-      var old = btn.textContent;
-      btn.textContent = 'اتنسخت ✓';
-      setTimeout(function () { btn.textContent = old; }, 1600);
-      toast('الرسالة اتنسخت');
-    };
-
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(done).catch(function () { fallbackCopy(text, done); });
-    } else {
-      fallbackCopy(text, done);
-    }
-  }
-
-  function fallbackCopy(text, done) {
-    var ta = document.createElement('textarea');
-    ta.value = text;
-    ta.setAttribute('readonly', '');
-    ta.style.position = 'fixed';
-    ta.style.top = '-1000px';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    ta.setSelectionRange(0, text.length);
-    var ok = false;
-    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
-    document.body.removeChild(ta);
-    if (ok) { done(); } else { toast('مش قادر أنسخ — حدد النص وانسخه بإيدك'); }
-  }
-
-  /* ---------- events ---------- */
-
-  el.list.addEventListener('click', function (e) {
-    var btn = e.target.closest ? e.target.closest('.lead') : null;
-    if (btn) openLead(btn.getAttribute('data-id'));
-  });
-
-  el.close.addEventListener('click', closeSheet);
-
-  document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && !el.sheet.hidden) closeSheet();
-  });
-
-  el.city.addEventListener('change', function () { state.city = el.city.value; render(); });
-  el.category.addEventListener('change', function () { state.category = el.category.value; render(); });
-  el.search.addEventListener('input', function () { state.q = el.search.value; render(); });
-
-  init();
-})();
+boot();
