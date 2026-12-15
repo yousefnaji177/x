@@ -784,3 +784,36 @@ h1 {
   color: var(--muted);
   font-size: 13.5px;
 }
+
+/* ================= v2: measured facts ================= */
+
+.coverage-pill {
+  display: inline-block;
+  margin-inline-start: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #eef1f0;
+  color: #6b7a78;
+  vertical-align: middle;
+}
+
+.coverage-bar { margin-bottom: 12px; }
+.coverage-bar > span { display: block; font-size: 11.5px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+.coverage-bar .bar > i { background: #6b7a78; }
+
+.fact-value { margin: 5px 0 0; font-size: 13px; font-weight: 600; color: #22322f; }
+
+.bd-row.is-unconfirmed .bar > i { background: transparent; }
+.bd-row.is-unconfirmed .bd-label { color: #6b7a78; }
+
+.unconfirmed {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  color: #8a5a06;
+  background: #fbf0dc;
+  border-radius: 6px;
+  padding: 1px 7px;
+}
