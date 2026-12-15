@@ -48,6 +48,18 @@ function esc(s) {
     .replace(/"/g, '&quot;');
 }
 function scoreClass(n) { return n >= 80 ? 'hi' : n >= 60 ? 'mid' : 'lo'; }
+
+function leadScore(l) {
+  if (l.score_confirmed != null) return l.score_confirmed;
+  return l.score ?? 0;
+}
+
+function coverage(l) {
+  const total = Number(l.weight_total || 0);
+  const conf = Number(l.weight_confirmed || 0);
+  if (!total) return 0;
+  return Math.round((conf / total) * 100);
+}
 function digitsOnly(s) { return String(s || '').replace(/[^0-9]/g, ''); }
 
 function toast(text) {
@@ -220,8 +232,8 @@ async function loadLeads() {
     el.list.innerHTML = '<p class="loading-row">بجيب الليدز...</p>';
   }
   const { data, error } = await db
-    .from('stores')
-    .select('id, name, city, category, platform, whatsapp, website, score, ai_visibility, breakdown, signals, audit, draft_message, status, owner_id, last_touch_at, report_reviewed_at, is_sample')
+    .from('leads_scored')
+    .select('id, name, city, category, platform, whatsapp, website, score, score_confirmed, weight_confirmed, weight_total, ai_visibility, facts, breakdown, signals, audit, draft_message, status, owner_id, last_touch_at, report_reviewed_at, is_sample')
     .order('score', { ascending: false })
     .limit(500);
 
@@ -319,12 +331,13 @@ function render() {
   el.list.innerHTML = leads.map(l => {
     const why = (l.audit && l.audit.summary) ? l.audit.summary : '';
     return '<button class="lead" type="button" data-id="' + esc(l.id) + '">' +
-      '<span class="score ' + scoreClass(l.score || 0) + '">' + (l.score ?? '—') + '</span>' +
+      '<span class="score ' + scoreClass(leadScore(l)) + '">' + leadScore(l) + '</span>' +
       '<span class="lead-main">' +
         '<span class="lead-name">' + esc(l.name) +
           (l.is_sample ? '<span class="tag-sample">نموذج</span>' : '') +
         '</span>' +
         '<span class="lead-meta">' + esc(l.city || '') + ' · ' + esc(l.category || '') +
+          '<span class="coverage-pill">' + coverage(l) + '% متقاس</span>' +
           '<span class="status-pill st-' + esc(l.status) + '">' + esc(STATUS_LABEL[l.status] || l.status) + '</span>' +
         '</span>' +
         (why ? '<span class="lead-why">' + esc(why) + '</span>' : '') +
@@ -396,13 +409,20 @@ function sheetHtml(lead) {
   const cls = scoreClass(lead.score || 0);
   const audit = lead.audit || {};
 
-  const breakdown = (lead.breakdown || []).map(b => {
-    const pct = b.max ? Math.round((b.points / b.max) * 100) : 0;
-    return '<div class="bd-row">' +
-      '<div class="bd-head"><span class="bd-label">' + esc(b.label) + '</span>' +
-      '<span class="bd-pts"><b>' + b.points + '</b> / ' + b.max + '</span></div>' +
+  const factsHtml = (lead.facts || []).map(f => {
+    const confirmed = f.confirmed === true;
+    const pct = confirmed && f.weight ? Math.round((f.points / f.weight) * 100) : 0;
+    const value = confirmed && f.value ? esc(f.value) : '<span class="unconfirmed">يحتاج تأكيد</span>';
+    const source = confirmed && f.source
+      ? esc(f.source) + (f.measured_at ? ' · ' + esc(f.measured_at) : '')
+      : 'لسه ما اتقاسش';
+
+    return '<div class="bd-row' + (confirmed ? '' : ' is-unconfirmed') + '">' +
+      '<div class="bd-head"><span class="bd-label">' + esc(f.label) + '</span>' +
+      '<span class="bd-pts">' + (confirmed ? '<b>' + f.points + '</b> / ' + f.weight : 'مش داخل في السكور') + '</span></div>' +
       '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
-      (b.note ? '<p class="bd-note">' + esc(b.note) + '</p>' : '') +
+      '<p class="fact-value">' + value + '</p>' +
+      '<p class="bd-note">' + source + '</p>' +
     '</div>';
   }).join('');
 
@@ -440,9 +460,11 @@ function sheetHtml(lead) {
     '</div>' +
   '</section>' +
 
-  '<section class="section"><h3>السكور</h3>' +
+  '<section class="section"><h3>السكور — من الحقائق المؤكدة بس</h3>' +
     '<div class="panel">' +
-      (breakdown || '<p class="bd-note">مفيش تفصيل مسجل للسكور.</p>') +
+      '<div class="coverage-bar"><span>الصورة متقاسة ' + coverage(lead) + '%</span>' +
+        '<div class="bar"><i style="width:' + coverage(lead) + '%"></i></div></div>' +
+      (factsHtml || '<p class="bd-note">مفيش حقائق متقاسة على الليد ده.</p>') +
       (lead.ai_visibility != null
         ? '<div class="ai-vis"><span>ظهور في الذكاء الاصطناعي</span><b>' + lead.ai_visibility + '/100</b></div>'
         : '') +
