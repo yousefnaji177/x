@@ -817,3 +817,7 @@ h1 {
   border-radius: 6px;
   padding: 1px 7px;
 }
+
+/* unmeasured signals must not look like measured values */
+.signal.is-unmeasured b.unconfirmed { font-size: 10.5px; padding: 1px 6px; }
+.signal.is-unmeasured { background: #fbf7ee; }
