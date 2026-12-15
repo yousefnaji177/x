@@ -481,7 +481,7 @@ function sheetHtml(lead) {
 
   '<section class="section"><h3>السكور — من الحقائق المؤكدة بس</h3>' +
     '<div class="panel">' +
-      '<div class="coverage-bar"><span>الصورة متقاسة ' + coverage(lead) + '%</span>' +
+      '<div class="coverage-bar"><span>' + (coverage(lead) === 100 ? 'كل أبعاد السكور متقاسة' : 'أبعاد السكور المتقاسة ' + coverage(lead) + '%') + ' · الباقي في «يحتاج تأكيد» تحت</span>' +
         '<div class="bar"><i style="width:' + coverage(lead) + '%"></i></div></div>' +
       (factsHtml || '<p class="bd-note">مفيش حقائق متقاسة على الليد ده.</p>') +
       (lead.ai_visibility != null
