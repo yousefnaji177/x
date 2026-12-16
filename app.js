@@ -1015,8 +1015,6 @@ function sheetHtml(lead) {
 
   creativeHtml(lead) +
 
-  planHtml(lead) +
-
   '<section class="section"><h3>الأوديت</h3><div class="panel">' +
     '<div class="audit-block"><div class="audit-title"><i class="dot warn"></i> المشاكل</div>' +
       '<ul class="audit-list">' + listItems(audit.problems, 'مفيش مشاكل مسجلة') + '</ul></div>' +
@@ -1027,6 +1025,8 @@ function sheetHtml(lead) {
     '<div class="audit-block"><div class="audit-title"><i class="dot warn"></i> يحتاج تأكيد</div>' +
       '<ul class="audit-list">' + listItems(audit.unconfirmed, 'مفيش حاجة محتاجة تأكيد') + '</ul></div>' +
   '</div></section>' +
+
+  planHtml(lead) +
 
   '<section class="section"><h3>رسالة الواتساب</h3><div class="panel">' +
     '<div class="msg">' + esc(lead.draft_message || 'مفيش رسالة جاهزة.') + '</div>' +
