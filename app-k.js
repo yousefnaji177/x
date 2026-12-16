@@ -549,7 +549,7 @@ el.whoBtn.addEventListener('click', async () => {
 async function loadEngine() {
   if (state.engine) return;
   try {
-    const [ra, rb] = await Promise.all([fetch('leads-a.json?v=20261216m'), fetch('leads-b.json?v=20261216m')]);
+    const [ra, rb] = await Promise.all([fetch('leads-a.json?v=20261217a'), fetch('leads-b.json?v=20261217a')]);
     const parts = [];
     if (ra.ok) parts.push(await ra.json());
     if (rb.ok) parts.push(await rb.json());
