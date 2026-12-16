@@ -278,7 +278,8 @@ function socialExtraHtml(lead) {
 
 function planFor(lead) {
   if (!state.plans || !state.plans.stores) return null;
-  return state.plans.stores[lead.website] || state.plans.stores[(lead.website || '').replace(/\/$/, '')] || null;
+  return state.plans.stores[lead.id] || state.plans.stores[lead.website] ||
+    state.plans.stores[(lead.website || '').replace(/\/$/, '')] || null;
 }
 
 function planHtml(lead) {
@@ -562,8 +563,25 @@ async function loadEngine() {
 async function loadPlans() {
   if (state.plans) return;
   try {
+    const [{ data: plans }, { data: items }] = await Promise.all([
+      db.from('plans').select('store_id, run_date, fingerprint, phases, meta'),
+      db.from('plan_items').select('store_id, item_key, phase, title, why, what, deadline, deadline_anchor, urgent, status, first_seen, last_changed')
+    ]);
+    if (plans && plans.length) {
+      const latest = plans.reduce((a, p) => (!a || p.run_date > a.run_date ? p : a), null);
+      const merged = { meta: latest.meta || {}, stores: {} };
+      plans.forEach(p => { merged.stores[p.store_id] = { store_id: p.store_id, fingerprint: p.fingerprint, items: [] }; });
+      (items || []).forEach(it => {
+        const row = merged.stores[it.store_id];
+        if (row) row.items.push(it);
+      });
+      state.plans = merged;
+      return;
+    }
+  } catch (e) { /* fall through to the static files */ }
+  try {
     const files = ['plans-a.json', 'plans-b.json', 'plans-c.json', 'plans-d.json'];
-    const res = await Promise.all(files.map(f => fetch(f + '?v=20261216s')));
+    const res = await Promise.all(files.map(f => fetch(f + '?v=20261216v')));
     const parts = [];
     for (const r of res) { if (r.ok) parts.push(await r.json()); }
     if (!parts.length) return;
