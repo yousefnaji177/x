@@ -420,8 +420,6 @@ function identityHtml(lead) {
   if (site) {
     rows.push('<div class="id-row"><span class="id-label">الموقع</span>' +
       '<a class="id-link" href="' + esc(site) + '" target="_blank" rel="noopener">' + esc(siteHost) + '</a>' +
-      (lead.canonical_domain && lead.canonical_domain !== siteHost
-        ? '<span class="plan-chip">الدومين المعلن: ' + esc(lead.canonical_domain) + '</span>' : '') +
       '</div>');
   } else {
     rows.push('<div class="id-row"><span class="id-label">الموقع</span><span class="soc-state">مش متاح</span></div>');
@@ -678,7 +676,7 @@ async function loadAll() {
 
   const [{ data: leads, error: leadsErr }, { data: people }] = await Promise.all([
     db.from('leads_scored')
-      .select('id, name, city, category, platform, whatsapp, website, score, score_confirmed, weight_confirmed, weight_total, ai_visibility, facts, signals, audit, draft_message, status, owner_id, last_touch_at, report_reviewed_at, report_reviewed_by, is_sample, excluded, excluded_reason, is_client, socials, ads, problems, n_problems, brand_search, ai_visibility_score, publish_status, assigned_at, rating, rating_count, rating_source, instagram_followers, instagram_display_name, instagram_last_post, city_evidence, canonical_domain')
+      .select('id, name, city, category, platform, whatsapp, website, score, score_confirmed, weight_confirmed, weight_total, ai_visibility, facts, signals, audit, draft_message, status, owner_id, last_touch_at, report_reviewed_at, report_reviewed_by, is_sample, excluded, excluded_reason, is_client, socials, ads, problems, n_problems, brand_search, ai_visibility_score, publish_status, assigned_at, rating, rating_count, rating_source, instagram_followers, instagram_display_name, instagram_last_post, city_evidence')
       .order('score_confirmed', { ascending: false })
       .limit(500),
     db.from('profiles').select('id, email, full_name, role')
