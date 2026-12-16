@@ -29,7 +29,10 @@ const state = {
   status: 'all',
   q: '',
   showExcluded: false,
-  view: 'leads'
+  view: 'leads',
+  niche: 'care',
+  dates: [],
+  datesLoaded: false
 };
 
 const $ = id => document.getElementById(id);
@@ -42,6 +45,7 @@ const el = {
   tabs: $('tabs'), teamTab: $('teamTab'), leadsBar: $('leadsBar'),
   funnel: $('funnel'), sub: $('sub'),
   city: $('cityFilter'), category: $('categoryFilter'), status: $('statusFilter'),
+  niche: $('nicheFilter'),
   search: $('searchInput'),
   viewLeads: $('view-leads'), viewDash: $('view-dash'), viewTeam: $('view-team'),
   list: $('list'), empty: $('empty'), error: $('error'),
@@ -852,7 +856,60 @@ function aiHeadline(leads) {
     (date ? ' · ' + esc(date) : '') + '</div>';
 }
 
+
+/* ---------------- نيتش التمور ---------------- */
+
+async function loadDates() {
+  if (state.datesLoaded) return;
+  const { data, error } = await db.from('dates_leads')
+    .select('lead_id, store_name, priority, score, call_by, phone, phone_checked, url, niche, hook, products_count, msg_status, note, draft_message, message_plain, wa_link_short')
+    .order('score', { ascending: false })
+    .limit(200);
+  if (error) { el.error.hidden = false; el.error.textContent = 'مش قادر أجيب ليدز التمور: ' + error.message; return; }
+  const order = { A: 0, B: 1, C: 2, D: 3 };
+  state.dates = (data || []).slice().sort((a, b) =>
+    (order[a.priority] ?? 9) - (order[b.priority] ?? 9) || (b.score || 0) - (a.score || 0));
+  state.datesLoaded = true;
+}
+
+function dateCard(d) {
+  const ready = d.msg_status === 'ready';
+  const msg = d.draft_message || d.message_plain || '';
+  return '<article class="lead" style="display:block;cursor:default">' +
+    '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+      '<span class="score">' + esc(d.score ?? '—') + '</span>' +
+      '<b style="font-size:15px">' + esc(d.store_name) + '</b>' +
+      '<span class="coverage-pill">أولوية ' + esc(d.priority || '—') + '</span>' +
+      '<span class="coverage-pill' + (ready ? '' : ' thin') + '">' + (ready ? 'رسالة جاهزة' : 'مستبعد') + '</span>' +
+    '</div>' +
+    '<p class="thin-note" style="margin:6px 0 2px">' + esc(d.niche || '') + ' · آخر يوم للمكالمة: ' + esc(d.call_by || '—') + '</p>' +
+    (d.hook ? '<p style="margin:4px 0"><b>الزاوية:</b> ' + esc(d.hook) + '</p>' : '') +
+    (d.note ? '<p class="thin-note">' + esc(d.note) + '</p>' : '') +
+    (msg ? '<pre dir="rtl" style="white-space:pre-wrap;font:inherit;background:#f7f7f5;padding:10px;border-radius:8px;margin:8px 0">' + esc(msg) + '</pre>' : '') +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+      (d.wa_link_short ? '<a class="btn primary" href="' + esc(d.wa_link_short) + '" target="_blank" rel="noopener">افتح واتساب بالرسالة</a>' : '') +
+      (d.phone ? '<span class="coverage-pill" dir="ltr">' + esc(d.phone) + '</span>' : '') +
+      (d.phone_checked ? '<span class="thin-note">' + esc(d.phone_checked) + '</span>' : '') +
+      (d.url ? '<a class="thin-note" href="' + esc(d.url) + '" target="_blank" rel="noopener">المتجر</a>' : '') +
+    '</div>' +
+  '</article>';
+}
+
+function renderDates() {
+  const ready = state.dates.filter(d => d.msg_status === 'ready').length;
+  el.sub.textContent = 'نيتش التمور · ' + state.dates.length + ' ليد · ' + ready + ' رسالة جاهزة';
+  el.banner.hidden = true;
+  if (!state.dates.length) {
+    el.list.innerHTML = '<p class="loading-row">بجيب ليدز التمور...</p>';
+    loadDates().then(renderDates);
+    return;
+  }
+  el.empty.hidden = true;
+  el.list.innerHTML = state.dates.map(dateCard).join('');
+}
+
 function render() {
+  if (state.niche === 'dates') { renderDates(); return; }
   const leads = visibleLeads();
   const pub = state.leads.filter(l => l.publish_status === 'published').length;
   const stag = state.leads.length - pub;
@@ -902,6 +959,7 @@ el.list.addEventListener('click', e => {
   if (btn) openLead(btn.getAttribute('data-id'));
 });
 
+el.niche.addEventListener('change', () => { state.niche = el.niche.value; render(); });
 el.city.addEventListener('change', () => { state.city = el.city.value; render(); });
 el.category.addEventListener('change', () => { state.category = el.category.value; render(); });
 el.status.addEventListener('change', () => { state.status = el.status.value; renderFunnel(); render(); });
