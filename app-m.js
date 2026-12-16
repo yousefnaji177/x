@@ -562,7 +562,7 @@ async function loadEngine() {
 async function loadPlans() {
   if (state.plans) return;
   try {
-    const [ra, rb] = await Promise.all([fetch('plans-a.json?v=20261216q'), fetch('plans-b.json?v=20261216q')]);
+    const [ra, rb] = await Promise.all([fetch('plans-a.json?v=20261216r'), fetch('plans-b.json?v=20261216r')]);
     const parts = [];
     if (ra.ok) parts.push(await ra.json());
     if (rb.ok) parts.push(await rb.json());
