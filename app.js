@@ -259,6 +259,49 @@ function planHtml(lead) {
       '</div></section>';
 }
 
+function digitsOf(v) {
+  const d = String(v || '').replace(/[^0-9]/g, '');
+  if (!d) return '';
+  if (d.startsWith('00')) return d.slice(2);
+  if (d.startsWith('966')) return d;
+  if (d.startsWith('0')) return '966' + d.slice(1);
+  return d;
+}
+
+function sharedNumberCount(num) {
+  if (!num) return 0;
+  return (state.leads || []).filter(l => digitsOf(l.whatsapp) === num).length;
+}
+
+function identityHtml(lead) {
+  const site = (lead.website || '').trim();
+  const num = digitsOf(lead.whatsapp);
+  const shared = sharedNumberCount(num);
+  const siteHost = site ? site.replace(/^https?:\/\//, '').replace(/\/$/, '') : '';
+  const rows = [];
+  if (site) {
+    rows.push('<div class="id-row"><span class="id-label">الموقع</span>' +
+      '<a class="id-link" href="' + esc(site) + '" target="_blank" rel="noopener">' + esc(siteHost) + '</a>' +
+      (lead.canonical_domain && lead.canonical_domain !== siteHost
+        ? '<span class="plan-chip">الدومين المعلن: ' + esc(lead.canonical_domain) + '</span>' : '') +
+      '</div>');
+  } else {
+    rows.push('<div class="id-row"><span class="id-label">الموقع</span><span class="soc-state">مش متاح</span></div>');
+  }
+  if (num) {
+    const suspect = shared > 1;
+    rows.push('<div class="id-row"><span class="id-label">واتساب</span>' +
+      (suspect
+        ? '<span class="soc-state">' + esc(lead.whatsapp) + '</span><span class="plan-chip urgent">رقم غير مؤكد</span>' +
+          '<span class="id-note">الرقم ده متكرر على ' + shared + ' متاجر — شكله قيمة قالب مش رقم المتجر.</span>'
+        : '<a class="id-link" href="https://wa.me/' + esc(num) + '" target="_blank" rel="noopener">' + esc(lead.whatsapp) + '</a>') +
+      '</div>');
+  } else {
+    rows.push('<div class="id-row"><span class="id-label">واتساب</span><span class="soc-state">مفيش رقم منشور</span></div>');
+  }
+  return '<section class="section"><div class="panel id-panel">' + rows.join('') + '</div></section>';
+}
+
 function isUnmeasured(v) {
   if (v == null) return true;
   const s = String(v).trim();
@@ -1036,6 +1079,8 @@ function sheetHtml(lead) {
         '</div>'
       : '') +
   '</section>' +
+
+  identityHtml(lead) +
 
   '<section class="section"><h3>السكور — من الحقائق المؤكدة بس</h3><div class="panel">' +
     '<div class="coverage-bar"><span>' + (coverage(lead) === 100 ? 'كل أبعاد السكور متقاسة' : 'أبعاد السكور المتقاسة ' + coverage(lead) + '%') +
