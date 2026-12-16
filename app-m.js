@@ -253,13 +253,13 @@ function organicHtml(lead) {
   const o = e && e.organic_rank;
   if (!o) return '';
   const kws = (o.keywords || []).map(k => {
-    const pos = k.position == null ? 'مش ظاهر' : '#' + k.position;
+    const pos = k.position == null ? 'مش في أول ١٠ نتائج' : '#' + k.position;
     return '<div class="social-row"><span class="soc-name">' + esc(k.q) + '</span>' +
       '<span class="soc-handle" style="text-align:right">' + esc(pos) + '</span>' +
       '<span class="soc-count">' + esc(k.provider_label || k.provider || '') + '</span></div>';
   }).join('');
   const fresh = o.freshness || (o.age_days != null ? (o.age_days === 0 ? 'قياس النهاردة' : 'قياس بتاريخ ' + (o.measured_at || '') + ' — مش النهاردة') : '');
-  const best = o.best_position == null ? 'مش ظاهر في ولا كلمة' : 'أحسن ترتيب #' + o.best_position;
+  const best = o.best_position == null ? 'مش في أول ١٠ نتائج' : 'أحسن ترتيب #' + o.best_position;
   return '<section class="section"><h3>ترتيب جوجل العضوي</h3><div class="panel">' +
     '<div class="social-list">' + kws + '</div>' +
     '<p class="note">' + esc(best) + ' · ' + esc(fresh) + (o.note ? ' · ' + esc(o.note) : '') + '</p>' +
