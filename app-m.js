@@ -121,11 +121,19 @@ function gapLine(code, reason) {
   return '<span class="soc-state"><b>' + esc(label) + '</b>' + (clean ? ' · ' + esc(clean) : '') + '</span>';
 }
 
+function igCount(lead) {
+  const e = engineFor(lead) || {};
+  const f = lead.instagram_followers != null ? lead.instagram_followers : e.instagram_followers;
+  if (f == null) return '';
+  const at = lead.instagram_last_post || e.measured_at || '';
+  return Number(f).toLocaleString('en-US') + ' متابع' + (at ? ' · قياس ' + at : '');
+}
+
 function socialsHtml(lead) {
   const found = {};
   (lead.socials || []).forEach(s => { if (s && s.platform) found[s.platform] = s; });
 
-  const order = ['instagram', 'tiktok', 'snapchat', 'facebook', 'youtube', 'x'];
+  const order = ['instagram', 'tiktok', 'facebook', 'youtube', 'x'];
   const rows = order.map(p => {
     const item = found[p];
     const label = SOCIAL_LABELS[p] || p;
@@ -141,12 +149,15 @@ function socialsHtml(lead) {
         : '<span class="soc-handle">' + esc(item.handle) + '</span>') +
       (counts
         ? '<span class="soc-count">' + esc(counts) + '</span>'
-        : gapLine.apply(null, PLATFORM_GAP[p] || ['unmeasured', 'العدد لسه ما اتقاس'])) +
+        : (p === 'instagram' && igCount(lead)
+            ? '<span class="soc-count">' + esc(igCount(lead)) + '</span>'
+            : gapLine.apply(null, PLATFORM_GAP[p] || ['unmeasured', 'العدد لسه ما اتقاس']))) +
       '</div>';
   }).join('');
 
   const dates = Array.from(new Set((lead.socials || []).map(s => s.measured_at).filter(Boolean)));
   return '<section class="section"><h3>حسابات السوشيال — من صفحة المتجر</h3><div class="panel">' +
+    '<p class="note">ثلاث أنواع من الحقول: مقاس ومعاه مصدره وتاريخه · تقديري ومكتوب عليه إنه تقديري · ومش متاح لأن المصدر نفسه مش عام (زي إنفاق ميتا). اللي لسه بيتقاس بس هو اللي بيتكتب «محتاج قياس».</p>' +
     '<div class="social-list">' + rows + '</div>' +
     '<p class="note">المصدر: صفحة المتجر نفسها' +
       (dates.length ? ' · قياس ' + esc(dates.join(', ')) : '') +
@@ -267,37 +278,68 @@ function organicHtml(lead) {
 }
 
 function socialExtraHtml(lead) {
-  const e = engineFor(lead); if (!e) return '';
+  const e = engineFor(lead) || {};
   const rows = [];
-  const igName = e.instagram_display_name;
-  const igF = e.instagram_followers;
-  if (igF != null || igName) {
-    const mismatch = igName && lead.name && !String(lead.name).includes(igName) && !String(igName).includes(String(lead.name).split(' ')[0]);
-    rows.push('<div class="social-row"><span class="soc-name">انستقرام</span>' +
-      (mismatch
-        ? '<span class="soc-state">الحساب مش متأكد: ' + esc(igName) + '</span>'
-        : '<span class="soc-handle">' + esc(igName || '') + '</span>' +
-          '<span class="soc-count">' + (igF != null ? Number(igF).toLocaleString('en-US') + ' متابع' : 'مش مقاس') + '</span>') +
-      '</div>');
+  const row = (label, value, note) =>
+    '<div class="social-row"><span class="soc-name">' + esc(label) + '</span>' +
+    '<span class="soc-handle" style="text-align:right">' + esc(value) + '</span>' +
+    (note ? '<span class="soc-count" style="white-space:normal;text-align:left">' + esc(note) + '</span>' : '') + '</div>';
+  const gapRow = (label, label2, reason) =>
+    '<div class="social-row missing"><span class="soc-name">' + esc(label) + '</span>' +
+    '<span class="soc-state"><b>' + esc(label2) + '</b>' + (reason ? ' · ' + esc(reason) : '') + '</span></div>';
+
+  const igName = lead.instagram_display_name || e.instagram_display_name;
+  const igF = lead.instagram_followers != null ? lead.instagram_followers : e.instagram_followers;
+  if (igF != null) {
+    rows.push(row('انستقرام', igName || '', Number(igF).toLocaleString('en-US') + ' متابع' + (lead.instagram_last_post ? ' · آخر بوست ' + lead.instagram_last_post : '')));
+  } else if (igName) {
+    rows.push(gapRow('انستقرام', 'محتاج قياس', 'الهاندل ' + igName + ' ظاهر بس العدد لسه ما اتقاسش'));
   }
-  if (e.snapchat_status || e.snapchat_followers_band) {
-    let v;
-    if (e.snapchat_status === 'not_found') v = 'الحساب مش موجود';
-    else if (e.snapchat_followers_band) v = esc(e.snapchat_followers_band) + (e.snapchat_last_updated ? ' · آخر تحديث ' + esc(e.snapchat_last_updated) : '');
-    else v = 'الحساب موجود من غير رقم عام';
-    rows.push('<div class="social-row"><span class="soc-name">سناب شات</span><span class="soc-handle" style="text-align:right">' + v + '</span><span class="soc-count">' + esc(e.snapchat_category || '') + '</span></div>');
+
+  const bs = lead.brand_search;
+  if (bs && bs.query) {
+    const pos = bs.position != null ? '#' + bs.position : 'مش في أول ١٠ نتائج';
+    rows.push(row('بحث البراند', bs.query + ' → ' + pos, (bs.in_top10 ? 'في أول ١٠' : 'مش في أول ١٠') + (bs.provider ? ' · ' + bs.provider : '') + (bs.measured_at ? ' · قياس ' + String(bs.measured_at).slice(0,10) : '')));
   }
-  if (e.city && e.city !== 'غير محدد') {
-    rows.push('<div class="social-row"><span class="soc-name">المدينة</span><span class="soc-handle" style="text-align:right">' + esc(e.city) + '</span>' +
-      (e.city_evidence ? '<span class="soc-count" style="white-space:normal;text-align:left">' + esc(e.city_evidence) + '</span>' : '') + '</div>');
+
+  if (lead.ai_visibility_score != null) {
+    rows.push(row('ظهور في AI', String(lead.ai_visibility_score) + ' من ٢٥', 'مقاس بسؤال المحركات'));
   }
-  rows.push('<div class="social-row missing"><span class="soc-name">التقييم</span><span class="soc-state">يحتاج تأكيد — مفيش مصدر مجاني بينشر التقييمات</span></div>');
-  if (e.coverage && e.coverage.gaps && e.coverage.gaps.length) {
-    rows.push('<div class="social-row missing"><span class="soc-name">نواقص</span><span class="soc-state">' + esc(e.coverage.gaps.slice(0,4).join(' · ')) + '</span></div>');
+
+  if (lead.rating != null) {
+    rows.push(row('التقييم', Number(lead.rating).toFixed(1) + ' من ٥' + (lead.rating_count ? ' · ' + lead.rating_count + ' مراجعة' : ''), lead.rating_source || ''));
+  } else {
+    rows.push(gapRow('التقييم', 'مش متاح', 'مفيش مصدر مجاني بينشر تقييمات المتجر'));
   }
+
+  if (lead.city && lead.city !== 'غير محدد') {
+    rows.push(row('المدينة', lead.city, lead.city_evidence || ''));
+  }
+
+  if (lead.problems && lead.problems.length) {
+    rows.push(row('مشاكل مقاسة (' + lead.problems.length + ')', lead.problems.join(' · '), 'كل مشكلة من قياس، مش رأي'));
+  }
+
+  const gaps = (lead.coverage && lead.coverage.gaps) || [];
+  const impossible = gaps.filter(g => /الإنفاق|سناب/.test(g));
+  const pending = gaps.filter(g => !/الإنفاق|سناب/.test(g));
+  if (pending.length) rows.push(gapRow('محتاج قياس', 'محتاج قياس', pending.slice(0,4).join(' · ')));
+  impossible.forEach(g => {
+    const nm = g.split('(')[0].trim();
+    const rs = ((g.match(/\(([^)]+)\)/) || [,''])[1] || '').replace('محتاج قياس:','').trim();
+    rows.push(gapRow(nm, 'مش متاح', rs || 'المصدر مش عام'));
+  });
+
+  const m = (lead.ads || {}).meta;
+  if (m && m.active_ads > 0) {
+    const lo = m.active_ads * 14 * 20, hi = m.active_ads * 30 * 80;
+    rows.push(row('الإنفاق التقديري', lo.toLocaleString('en-US') + ' – ' + hi.toLocaleString('en-US') + ' ر.س/شهر',
+      'تقديري — من عدد الإعلانات النشطة ومدتها، مش مقاس · المعادلة: ' + m.active_ads + ' إعلان × ١٤–٣٠ يوم × ٢٠–٨٠ ر.س صرف يومي مفترض · مش داخل في السكور'));
+  }
+
   if (!rows.length) return '';
   return '<section class="section"><h3>قياسات إضافية</h3><div class="panel"><div class="social-list">' + rows.join('') + '</div>' +
-    '<p class="note">من ملف القياس بتاريخ ' + esc(e.measured_at || '') + ' · التقييم مش متاح من مصدر مجاني، ومكتوب كده بدل ما يتحسب صفر.</p></div></section>';
+    '<p class="note">من ملف القياس بتاريخ ' + esc(e.measured_at || '') + ' · المقاس معاه مصدره، والتقديري مكتوب عليه تقديري، واللي مصدره مش عام مكتوب «مش متاح» بدل ما يتحسب صفر.</p></div></section>';
 }
 
 function planFor(lead) {
@@ -623,7 +665,7 @@ async function loadAll() {
 
   const [{ data: leads, error: leadsErr }, { data: people }] = await Promise.all([
     db.from('leads_scored')
-      .select('id, name, city, category, platform, whatsapp, website, score, score_confirmed, weight_confirmed, weight_total, ai_visibility, facts, signals, audit, draft_message, status, owner_id, last_touch_at, report_reviewed_at, report_reviewed_by, is_sample, excluded, excluded_reason, is_client, socials, ads, assigned_at')
+      .select('id, name, city, category, platform, whatsapp, website, score, score_confirmed, weight_confirmed, weight_total, ai_visibility, facts, signals, audit, draft_message, status, owner_id, last_touch_at, report_reviewed_at, report_reviewed_by, is_sample, excluded, excluded_reason, is_client, socials, ads, problems, n_problems, brand_search, ai_visibility_score, publish_status, assigned_at')
       .order('score_confirmed', { ascending: false })
       .limit(500),
     db.from('profiles').select('id, email, full_name, role')
@@ -636,7 +678,11 @@ async function loadAll() {
     return;
   }
 
-  state.leads = leads || [];
+  state.leads = (leads || []).slice().sort((a, b) => {
+    const pa = a.n_problems == null ? -1 : a.n_problems, pb = b.n_problems == null ? -1 : b.n_problems;
+    if (pb !== pa) return pb - pa;
+    return (b.score_confirmed || 0) - (a.score_confirmed || 0);
+  });
   state.people = people || [];
 
   if (isManager()) {
@@ -679,7 +725,7 @@ function buildStatusFilter() {
 }
 
 function activeLeads() {
-  return state.leads.filter(l => state.showExcluded ? true : !l.excluded);
+  return state.leads.filter(l => l.publish_status === 'published' && (state.showExcluded ? true : !l.excluded));
 }
 
 function renderFunnel() {
@@ -778,7 +824,10 @@ function aiHeadline(leads) {
 
 function render() {
   const leads = visibleLeads();
-  el.sub.textContent = (isManager() ? 'كل الليدز' : 'الليدز بتاعتك') + ' · ' + leads.length;
+  const pub = state.leads.filter(l => l.publish_status === 'published').length;
+  const stag = state.leads.length - pub;
+  el.sub.textContent = (isManager() ? 'كل الليدز' : 'الليدز بتاعتك') + ' · ' + leads.length + ' منشور' +
+    (stag ? ' · ' + stag + ' في الاستعداد (ناقصهم حقل لسه بيتقاس)' : '');
 
   const samples = leads.filter(l => l.is_sample).length;
   el.banner.hidden = !samples;
