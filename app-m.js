@@ -303,7 +303,7 @@ function socialExtraHtml(lead) {
   }
 
   if (lead.ai_visibility_score != null) {
-    rows.push(row('ظهور في AI', String(lead.ai_visibility_score) + ' من ٢٥', 'مقاس بسؤال المحركات'));
+    rows.push(row('ظهور في AI', String(lead.ai_visibility_score) + ' من ٢٥ نقطة', '٢٥ نقطة من بلوك الظهور في AI · مقاس بسؤال المحركات'));
   }
 
   if (lead.rating != null) {
@@ -317,7 +317,9 @@ function socialExtraHtml(lead) {
   }
 
   if (lead.problems && lead.problems.length) {
-    rows.push(row('مشاكل مقاسة (' + lead.problems.length + ')', lead.problems.join(' · '), 'كل مشكلة من قياس، مش رأي'));
+    const items = lead.problems.map(t => '<li><bdi dir="auto">' + esc(t) + '</bdi></li>').join('');
+    rows.push('<div class="social-row" style="align-items:flex-start"><span class="soc-name">مشاكل مقاسة (' + lead.problems.length + ')</span>' +
+      '<ul dir="rtl" style="margin:4px 0;padding-inline-start:18px;list-style:disc;text-align:right;flex:1">' + items + '</ul></div>');
   }
 
   const gaps = (lead.coverage && lead.coverage.gaps) || [];
