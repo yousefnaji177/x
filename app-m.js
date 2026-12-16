@@ -294,6 +294,8 @@ function socialExtraHtml(lead) {
     rows.push(row('انستقرام', igName || '', Number(igF).toLocaleString('en-US') + ' متابع' + (lead.instagram_last_post ? ' · آخر بوست ' + lead.instagram_last_post : '')));
   } else if (igName) {
     rows.push(gapRow('انستقرام', 'محتاج قياس', 'الهاندل ' + igName + ' ظاهر بس العدد لسه ما اتقاسش'));
+  } else {
+    rows.push(gapRow('انستقرام', 'مش متاح', 'مفيش هاندل انستقرام ظاهر للمتجر — الحقل سايب فاضي مش صفر'));
   }
 
   const bs = lead.brand_search;
@@ -314,6 +316,8 @@ function socialExtraHtml(lead) {
 
   if (lead.city && lead.city !== 'غير محدد') {
     rows.push(row('المدينة', lead.city, lead.city_evidence || ''));
+  } else {
+    rows.push(gapRow('المدينة', 'مش معلنة', 'المتجر مش ناشر مدينة في صفحته ولا في بروفايله — سايبها فاضية مش صفر'));
   }
 
   if (lead.problems && lead.problems.length) {
