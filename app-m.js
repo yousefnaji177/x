@@ -707,6 +707,33 @@ function visibleLeads() {
   });
 }
 
+function aiHeadline(leads) {
+  const engines = {}; const named = []; const missing = [];
+  let counted = 0; let date = '';
+  leads.forEach(l => {
+    const f = (l.facts || []).find(x => x && x.key === 'visibility');
+    if (!f || !Array.isArray(f.engines) || !f.engines.length) return;
+    counted++;
+    if (f.measured_at) date = f.measured_at;
+    (f.missing || []).forEach(m => { if (missing.indexOf(m) < 0) missing.push(m); });
+    let hit = 0;
+    f.engines.forEach(e => {
+      const k = e.name || e.engine || '';
+      engines[k] = (engines[k] || 0) + (e.appeared_in || 0);
+      hit += (e.appeared_in || 0);
+    });
+    if (hit) named.push(l.name);
+  });
+  if (!counted) return '';
+  const per = Object.keys(engines).map(k => esc(k) + ' ' + engines[k]).join(' · ');
+  return '<div class="ai-head" style="margin:0 0 10px;padding:10px 12px;border-radius:10px;' +
+    'background:#0f172a;color:#e2e8f0;font-size:13px;line-height:1.7">' +
+    '<b>الظهور في AI</b> · ' + counted + ' متجر متقاس (' + per + ')' +
+    ' · ' + (named.length ? 'اتذكروا في إجابة: ' + named.map(esc).join('، ') : 'ولا متجر منهم اتذكر') +
+    (missing.length ? ' · ' + missing.map(esc).join('، ') + ' لسه متقاسش' : '') +
+    (date ? ' · ' + esc(date) : '') + '</div>';
+}
+
 function render() {
   const leads = visibleLeads();
   el.sub.textContent = (isManager() ? 'كل الليدز' : 'الليدز بتاعتك') + ' · ' + leads.length;
@@ -724,7 +751,7 @@ function render() {
   }
   el.empty.hidden = true;
 
-  el.list.innerHTML = leads.map(l => {
+  el.list.innerHTML = aiHeadline(leads) + leads.map(l => {
     const why = (l.audit && l.audit.summary) ? l.audit.summary : '';
     const reviewed = !!l.report_reviewed_at;
     return '<button class="lead' + (l.excluded ? ' is-excluded' : '') + '" type="button" data-id="' + esc(l.id) + '">' +
@@ -1171,7 +1198,7 @@ function sheetHtml(lead) {
       ' · الباقي في «يحتاج تأكيد» تحت</span>' +
       '<div class="bar"><i style="width:' + coverage(lead) + '%"></i></div></div>' +
     (factsHtml || '<p class="bd-note">مفيش حقائق متقاسة على الليد ده.</p>') +
-    (lead.ai_visibility != null
+    (typeof lead.ai_visibility === 'number'
       ? '<div class="ai-vis"><span>ظهور في الذكاء الاصطناعي</span><b>' + lead.ai_visibility + '/100</b></div>' : '') +
   '</div></section>' +
 
