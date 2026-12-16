@@ -18,6 +18,7 @@ const STATUS = [
 const STATUS_LABEL = Object.fromEntries(STATUS.map(s => [s.key, s.label]));
 
 const state = {
+  plans: null,
   profile: null,
   leads: [],
   people: [],
@@ -215,18 +216,47 @@ function creativeHtml(lead) {
   '</div></section>';
 }
 
+const PLAN_PHASE_COLORS = { p1: '#0f766e', p2: '#a16207', p3: '#7c2d12' };
+
+function planFor(lead) {
+  if (!state.plans || !state.plans.stores) return null;
+  return state.plans.stores[lead.website] || state.plans.stores[(lead.website || '').replace(/\/$/, '')] || null;
+}
+
 function planHtml(lead) {
-  const rows = [
-    ['المنتجات', lead.products],
-    ['تحليل السوق', lead.market],
-    ['خطة ٣ شهور', lead.plan]
-  ].map(([k, v]) => '<div class="social-row ' + (v ? 'found' : 'missing') + '"><span class="soc-name">' + esc(k) + '</span>' +
-      (v ? '<span class="soc-handle" style="text-align:right">' + esc(String(v)) + '</span>'
-         : '<span class="soc-state">مكانها محجوز — البيانات لسه ما وصلتش</span>') + '</div>').join('');
-  return '<section class="section"><h3>المنتجات والسوق والخطة</h3><div class="panel">' +
-    '<div class="social-list">' + rows + '</div>' +
-    '<p class="note">الأقسام دي محجوزة لبيانات بتتبني بره الداشبورد. لحد ما توصل، مفيش أي كلام عنها هنا — مفيش تقديرات ولا خطط مكتوبة بالنيابة عن المتجر.</p>' +
-  '</div></section>';
+  const plan = planFor(lead);
+  const meta = (state.plans && state.plans.meta) || {};
+  if (!plan) {
+    return '<section class="section"><h3>خطة ٣ شهور</h3><div class="panel">' +
+      '<p class="bd-note">مفيش خطة لهذا المتجر في آخر ملف خطط' + (meta.generated_for ? ' (الملف بتاريخ ' + esc(meta.generated_for) + ')' : '') + '. مش مكتوب هنا أي كلام بالنيابة عنه.</p></div></section>';
+  }
+  const today = meta.generated_for || '';
+  const newToday = plan.items.filter(i => i.first_seen === today).length;
+  const phases = (meta.phases || []).map(ph => {
+    const items = plan.items.filter(i => i.phase === ph.key);
+    if (!items.length) return '';
+    const rows = items.map(i =>
+      '<li class="plan-item' + (i.urgent ? ' urgent' : '') + '">' +
+        '<b>' + esc(i.title || i.item_key) + '</b>' +
+        (i.urgent ? ' <span class="plan-chip urgent">مستعجل</span>' : '') +
+        (i.status ? ' <span class="plan-chip">' + esc(i.status) + '</span>' : '') +
+        '<div class="plan-why">' + esc(i.why || '') + '</div>' +
+        (i.what ? '<div class="plan-what">إيه اللي يتعمل: ' + esc(i.what) + '</div>' : '') +
+        (i.deadline ? '<div class="plan-when">ميعاد: ' + esc(i.deadline) + (i.deadline_anchor ? ' · ' + esc(i.deadline_anchor) : '') + '</div>' : '') +
+      '</li>').join('');
+    return '<div class="plan-phase"><div class="plan-phase-head"><span class="plan-dot" style="background:' +
+      (PLAN_PHASE_COLORS[ph.key] || '#334155') + '"></span>' + esc(ph.name) +
+      ' <span class="plan-dates">' + esc(ph.start) + ' → ' + esc(ph.end) + '</span></div><ul class="plan-list">' + rows + '</ul></div>';
+  }).join('');
+  return '<section class="section"><h3>خطة ٣ شهور' +
+      (newToday ? ' <span class="plan-chip new">اتغير النهارى: ' + newToday + '</span>' : '') +
+      '</h3><div class="panel">' +
+      '<p class="note">من ' + esc(meta.generated_for || '') + ' لحد ' + esc(meta.window_end || '') +
+      ' · مراحل محسوبة من تواريخ المواسم، مش شهور تقويم · ' + esc(String(plan.items.length)) + ' بند لهذا المتجر من ' +
+      esc(String(meta.items || '')) + ' بند في الملف كله.</p>' +
+      phases +
+      (plan.closed && plan.closed.length ? '<p class="note">بنود اتقفلت: ' + esc(String(plan.closed.length)) + '</p>' : '') +
+      '</div></section>';
 }
 
 function isUnmeasured(v) {
@@ -415,7 +445,16 @@ el.whoBtn.addEventListener('click', async () => {
 
 /* ---------------- data ---------------- */
 
+async function loadPlans() {
+  if (state.plans) return;
+  try {
+    const r = await fetch('plans.json?v=20261216i');
+    if (r.ok) state.plans = await r.json();
+  } catch (e) { /* the card says the plan is absent rather than inventing one */ }
+}
+
 async function loadAll() {
+  loadPlans();
   el.error.hidden = true;
   if (!state.leads.length) el.list.innerHTML = '<p class="loading-row">بجيب الليدز...</p>';
 
