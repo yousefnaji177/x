@@ -309,7 +309,9 @@ function socialExtraHtml(lead) {
   }
 
   if (lead.rating != null) {
-    rows.push(row('التقييم', Number(lead.rating).toFixed(1) + ' من ٥' + (lead.rating_count ? ' · ' + lead.rating_count + ' مراجعة' : ''), lead.rating_source || ''));
+    const rsRaw = lead.rating_source || '';
+    const rsNote = /^https?:\/\//.test(rsRaw) ? 'مصدر: ' + rsRaw.replace(/^https?:\/\//, '').split('/')[0] : rsRaw;
+    rows.push(row('التقييم', Number(lead.rating).toFixed(1) + ' من ٥' + (lead.rating_count ? ' · ' + lead.rating_count + ' مراجعة' : ''), rsNote));
   } else {
     rows.push(gapRow('التقييم', 'مش متاح', 'مفيش مصدر مجاني بينشر تقييمات المتجر'));
   }
