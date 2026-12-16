@@ -491,8 +491,14 @@ el.whoBtn.addEventListener('click', async () => {
 async function loadPlans() {
   if (state.plans) return;
   try {
-    const r = await fetch('plans.json?v=20261216i');
-    if (r.ok) state.plans = await r.json();
+    const [ra, rb] = await Promise.all([fetch('plans-a.json?v=20261216j'), fetch('plans-b.json?v=20261216j')]);
+    const parts = [];
+    if (ra.ok) parts.push(await ra.json());
+    if (rb.ok) parts.push(await rb.json());
+    if (!parts.length) return;
+    const merged = { meta: parts[0].meta || {}, stores: {} };
+    parts.forEach(p => Object.assign(merged.stores, p.stores || {}));
+    state.plans = merged;
   } catch (e) { /* the card says the plan is absent rather than inventing one */ }
 }
 
