@@ -168,6 +168,53 @@ function adsHtml(lead) {
   '</div></section>';
 }
 
+function creativeHtml(lead) {
+  const ads = lead.ads || {};
+  const c = ads.creative || null;
+  const g = ads.google || null;
+  const m = ads.meta || null;
+  if (!c || !c.ads) {
+    const why = [];
+    if (g && g.status === 'confirmed_zero') why.push('جوجل: صفر إعلان للنطاق');
+    if (g && g.status === 'measured') why.push('جوجل: ' + g.ads + ' إعلان — التفاصيل لسه ما اتقرتش');
+    if (m && m.status === 'confirmed_zero_active') why.push('ميتا: صفر إعلان نشط');
+    if (!m || (m && m.status !== 'measured' && m.status !== 'confirmed_zero_active')) why.push('ميتا: الصفحة مش مربوطة');
+    return '<section class="section"><h3>أوديت الكرياتيف</h3><div class="panel">' +
+      '<p class="bd-note">مفيش إعلانات متقاسة للمتجر ده، فمفيش أوديت إعلاني يتكتب. ' +
+      (why.length ? 'السبب: ' + esc(why.join(' · ')) : '') + '</p></div></section>';
+  }
+  const rows = [];
+  const row = (k, v, cls) => '<div class="social-row ' + (cls || 'found') + '"><span class="soc-name">' + esc(k) + '</span><span class="soc-handle" style="text-align:right">' + v + '</span><span class="soc-count">' + esc(c.measured_at || '') + '</span></div>';
+  rows.push(row('إعلانات مباشرة', esc(String(c.ads)) + ' إعلان'));
+  if (c.advertisers && c.advertisers.length) {
+    rows.push(row('المعلن', c.advertisers.map(a => esc(a.name) + (a.verified ? ' (موثّق)' : '')).join('، ')));
+  }
+  if (c.formats && (c.formats.video != null || c.formats.image != null)) {
+    const parts = [];
+    if (c.formats.video != null) parts.push('فيديو ' + c.formats.video);
+    if (c.formats.image != null) parts.push('صورة ' + c.formats.image);
+    rows.push(row('الأشكال', esc(parts.join(' · '))));
+  }
+  if (c.newest_first_shown) rows.push(row('أحدث كرياتيف', esc(c.newest_first_shown)));
+  if (c.oldest_first_shown) rows.push(row('أقدم كرياتيف لسه شغال', esc(c.oldest_first_shown)));
+  if (c.repeat_note) rows.push(row('التكرار', esc(c.repeat_note)));
+  if (c.hook) rows.push(row('الهوك', esc(c.hook)));
+  if (c.offer) rows.push(row('العرض', esc(c.offer)));
+  if (c.landing_match) rows.push(row('صفحة الوصول', esc(c.landing_match)));
+
+  const probs = (c.problems || []).map(x => '<li>' + esc(x) + '</li>').join('');
+  const imps = (c.improvements || []).map(x => '<li>' + esc(x) + '</li>').join('');
+  const gaps = (c.gaps || []).map(x => '<li>' + esc(x) + '</li>').join('');
+
+  return '<section class="section"><h3>أوديت الكرياتيف</h3><div class="panel">' +
+    '<div class="social-list">' + rows.join('') + '</div>' +
+    (probs ? '<div class="audit-block"><div class="audit-title"><i class="dot warn"></i> المشاكل في الإعلانات</div><ul class="audit-list">' + probs + '</ul></div>' : '') +
+    (imps ? '<div class="audit-block"><div class="audit-title"><i class="dot"></i> تحسينات مقترحة</div><ul class="audit-list">' + imps + '</ul></div>' : '') +
+    (gaps ? '<div class="audit-block"><div class="audit-title"><i class="dot warn"></i> لسه محتاج تأكيد</div><ul class="audit-list">' + gaps + '</ul></div>' : '') +
+    '<p class="note">المصدر: ' + esc(c.source || 'مكتبة الإعلانات العامة') + ' · قياس ' + esc(c.measured_at || '') + '. كل سطر فوق متقاس؛ اللي ما اتقاسش مكتوب في «لسه محتاج تأكيد» ومش داخل في أي مشكلة أو تحسين.</p>' +
+  '</div></section>';
+}
+
 function isUnmeasured(v) {
   if (v == null) return true;
   const s = String(v).trim();
@@ -951,6 +998,8 @@ function sheetHtml(lead) {
   socialsHtml(lead) +
 
   adsHtml(lead) +
+
+  creativeHtml(lead) +
 
   '<section class="section"><h3>الأوديت</h3><div class="panel">' +
     '<div class="audit-block"><div class="audit-title"><i class="dot warn"></i> المشاكل</div>' +
