@@ -343,6 +343,8 @@ function socialExtraHtml(lead) {
     rows.push(row('بيكسل ميتا', 'موجود في الكود', 'قراية كود صفحة المتجر ' + (px.measured_at || '') + ' — لقينا بيكسل ميتا شغال'));
   } else if (px && px.status === 'not_measured') {
     rows.push(row('بيكسل ميتا', 'مش مقيس', px.evidence || 'الصفحة مش مقروءة'));
+  } else {
+    rows.push(gapRow('بيكسل ميتا', 'محتاج قياس', 'لسه ما اتقراش كود صفحة المتجر للمتجر ده — مش صفر'));
   }
 
   const m = (lead.ads || {}).meta;
