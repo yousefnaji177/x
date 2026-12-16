@@ -331,15 +331,21 @@ function socialExtraHtml(lead) {
       '<ul dir="rtl" style="margin:4px 0;padding-inline-start:18px;list-style:disc;text-align:right;flex:1">' + items + '</ul></div>');
   }
 
-  const gaps = (lead.coverage && lead.coverage.gaps) || [];
-  const impossible = gaps.filter(g => /الإنفاق|سناب/.test(g));
-  const pending = gaps.filter(g => !/الإنفاق|سناب/.test(g));
+  const covGaps = (lead.coverage && lead.coverage.gaps) || [];
+  const impossible = covGaps.filter(g => /الإنفاق|سناب/.test(g));
+  const pending = covGaps.filter(g => !/الإنفاق|سناب/.test(g));
   if (pending.length) rows.push(gapRow('محتاج قياس', 'محتاج قياس', pending.slice(0,4).join(' · ')));
   impossible.forEach(g => {
     const nm = g.split('(')[0].trim();
     const rs = ((g.match(/\(([^)]+)\)/) || [,''])[1] || '').replace('محتاج قياس:','').trim();
     rows.push(gapRow(nm, 'مش متاح', rs || 'المصدر مش عام'));
   });
+
+  const unmeasured = (lead.gaps || []);
+  if (unmeasured.length) {
+    const txt = unmeasured.map(g => (g.claim || '') + ' — ' + (g.reason || '')).filter(Boolean).join(' · ');
+    rows.push(gapRow('مش مقيس (' + unmeasured.length + ')', 'مش مقيس', txt));
+  }
 
   const px = (lead.ads || {}).meta_pixel;
   if (px && px.status === 'found') {
@@ -685,7 +691,7 @@ async function loadAll() {
 
   const [{ data: leads, error: leadsErr }, { data: people }] = await Promise.all([
     db.from('leads_scored')
-      .select('id, name, city, category, platform, whatsapp, website, score, score_confirmed, weight_confirmed, weight_total, ai_visibility, facts, signals, audit, draft_message, status, owner_id, last_touch_at, report_reviewed_at, report_reviewed_by, is_sample, excluded, excluded_reason, is_client, socials, ads, problems, n_problems, brand_search, ai_visibility_score, publish_status, assigned_at, rating, rating_count, rating_source, instagram_followers, instagram_display_name, instagram_last_post, city_evidence, ai_detail')
+      .select('id, name, city, category, platform, whatsapp, website, score, score_confirmed, weight_confirmed, weight_total, ai_visibility, facts, signals, audit, draft_message, status, owner_id, last_touch_at, report_reviewed_at, report_reviewed_by, is_sample, excluded, excluded_reason, is_client, socials, ads, problems, n_problems, brand_search, ai_visibility_score, publish_status, assigned_at, rating, rating_count, rating_source, instagram_followers, instagram_display_name, instagram_last_post, city_evidence, ai_detail, gaps')
       .order('score_confirmed', { ascending: false })
       .limit(500),
     db.from('profiles').select('id, email, full_name, role')
