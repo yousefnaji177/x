@@ -1102,6 +1102,12 @@ function sheetHtml(lead) {
       '<span class="bd-pts">' + (confirmed ? '<b>' + f.points + '</b> / ' + f.weight : 'مش داخل في السكور') + '</span></div>' +
       '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
       '<p class="fact-value">' + value + '</p>' +
+      (Array.isArray(f.engines) && f.engines.length
+        ? '<p class="bd-note">المحركات اللي اتسألت: ' + f.engines.map(e =>
+            esc(e.name || e.engine || '') + (e.appeared_in != null && e.asked ? ' (' + e.appeared_in + ' من ' + e.asked + ')' : '')).join(' · ') +
+            (f.measured_at ? ' · ' + esc(f.measured_at) : '') + '</p>' : '') +
+      (Array.isArray(f.missing) && f.missing.length
+        ? '<p class="bd-note warn">مش اتسأل: ' + f.missing.map(x => esc(x)).join('، ') + ' — البلوك محسوب على المحركات اللي اشتغلت بس</p>' : '') +
       '<p class="bd-note">' + source + '</p></div>';
   }).join('');
 
