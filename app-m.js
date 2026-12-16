@@ -341,6 +341,8 @@ function socialExtraHtml(lead) {
   const px = (lead.ads || {}).meta_pixel;
   if (px && px.status === 'found') {
     rows.push(row('بيكسل ميتا', 'موجود في الكود', 'قراية كود صفحة المتجر ' + (px.measured_at || '') + ' — لقينا بيكسل ميتا شغال'));
+  } else if (px && px.status === 'not_found') {
+    rows.push(row('بيكسل ميتا', 'مفيش بيكسل في الكود', 'قراية كود صفحة المتجر ' + (px.measured_at || '') + ' — اتقرت كاملة ومفيش بيكسل ميتا'));
   } else if (px && px.status === 'not_measured') {
     rows.push(row('بيكسل ميتا', 'مش مقيس', px.evidence || 'الصفحة مش مقروءة'));
   } else {
