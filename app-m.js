@@ -817,16 +817,16 @@ function visibleLeads() {
 
 function aiHeadline(leads) {
   const engines = {}; const named = []; const missing = [];
-  let counted = 0; let date = '';
+  let counted = 0; let date = ''; let gb = '';
   leads.forEach(l => {
-    const f = (l.facts || []).find(x => x && x.key === 'visibility');
-    if (!f || !Array.isArray(f.engines) || !f.engines.length) return;
+    const d = l.ai_detail;
+    if (!d || !Array.isArray(d.engines) || !d.engines.length) return;
     counted++;
-    if (f.measured_at) date = f.measured_at;
-    (f.missing || []).forEach(m => { if (missing.indexOf(m) < 0) missing.push(m); });
+    if (d.measured_on) date = d.measured_on;
+    if (!gb && d.gemini_basis) gb = d.gemini_basis;
     let hit = 0;
-    f.engines.forEach(e => {
-      const k = e.name || e.engine || '';
+    d.engines.forEach(e => {
+      const k = e.engine || '';
       engines[k] = (engines[k] || 0) + (e.appeared_in || 0);
       hit += (e.appeared_in || 0);
     });
@@ -838,7 +838,7 @@ function aiHeadline(leads) {
     'background:#0f172a;color:#e2e8f0;font-size:13px;line-height:1.7">' +
     '<b>الظهور في AI</b> · ' + counted + ' متجر متقاس (' + per + ')' +
     ' · ' + (named.length ? 'اتذكروا في إجابة: ' + named.map(esc).join('، ') : 'ولا متجر منهم اتذكر') +
-    (missing.length ? ' · ' + missing.map(esc).join('، ') + ' لسه متقاسش' : '') +
+    (gb ? ' · Gemini: ' + esc(gb) : '') +
     (date ? ' · ' + esc(date) : '') + '</div>';
 }
 
