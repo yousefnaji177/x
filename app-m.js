@@ -562,10 +562,10 @@ async function loadEngine() {
 async function loadPlans() {
   if (state.plans) return;
   try {
-    const [ra, rb] = await Promise.all([fetch('plans-a.json?v=20261216r'), fetch('plans-b.json?v=20261216r')]);
+    const files = ['plans-a.json', 'plans-b.json', 'plans-c.json', 'plans-d.json'];
+    const res = await Promise.all(files.map(f => fetch(f + '?v=20261216s')));
     const parts = [];
-    if (ra.ok) parts.push(await ra.json());
-    if (rb.ok) parts.push(await rb.json());
+    for (const r of res) { if (r.ok) parts.push(await r.json()); }
     if (!parts.length) return;
     const merged = { meta: parts[0].meta || {}, stores: {} };
     parts.forEach(p => Object.assign(merged.stores, p.stores || {}));
