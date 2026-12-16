@@ -305,7 +305,10 @@ function socialExtraHtml(lead) {
   }
 
   if (lead.ai_visibility_score != null) {
-    rows.push(row('ظهور في AI', String(lead.ai_visibility_score) + ' من ٢٥ نقطة', '٢٥ نقطة من بلوك الظهور في AI · مقاس بسؤال المحركات'));
+    const aid = lead.ai_detail || {};
+    const gb = aid.gemini_basis || '';
+    const basis = 'أساس القياس: ChatGPT + Perplexity + Gemini' + (gb ? ' — ' + gb : '') + ' · ٢٥ نقطة من بلوك الظهور في AI';
+    rows.push(row('ظهور في AI', String(lead.ai_visibility_score) + ' من ٢٥ نقطة', basis));
   }
 
   if (lead.rating != null) {
@@ -682,7 +685,7 @@ async function loadAll() {
 
   const [{ data: leads, error: leadsErr }, { data: people }] = await Promise.all([
     db.from('leads_scored')
-      .select('id, name, city, category, platform, whatsapp, website, score, score_confirmed, weight_confirmed, weight_total, ai_visibility, facts, signals, audit, draft_message, status, owner_id, last_touch_at, report_reviewed_at, report_reviewed_by, is_sample, excluded, excluded_reason, is_client, socials, ads, problems, n_problems, brand_search, ai_visibility_score, publish_status, assigned_at, rating, rating_count, rating_source, instagram_followers, instagram_display_name, instagram_last_post, city_evidence')
+      .select('id, name, city, category, platform, whatsapp, website, score, score_confirmed, weight_confirmed, weight_total, ai_visibility, facts, signals, audit, draft_message, status, owner_id, last_touch_at, report_reviewed_at, report_reviewed_by, is_sample, excluded, excluded_reason, is_client, socials, ads, problems, n_problems, brand_search, ai_visibility_score, publish_status, assigned_at, rating, rating_count, rating_source, instagram_followers, instagram_display_name, instagram_last_post, city_evidence, ai_detail')
       .order('score_confirmed', { ascending: false })
       .limit(500),
     db.from('profiles').select('id, email, full_name, role')
