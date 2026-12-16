@@ -1132,7 +1132,9 @@ function sheetHtml(lead) {
       (Array.isArray(f.engines) && f.engines.length
         ? '<p class="bd-note">المحركات اللي اتسألت: ' + f.engines.map(e =>
             esc(e.name || e.engine || '') + (e.appeared_in != null && e.asked ? ' (' + e.appeared_in + ' من ' + e.asked + ')' : '')).join(' · ') +
-            (f.measured_at ? ' · ' + esc(f.measured_at) : '') + '</p>' : '') +
+            ' · ' + (confirmed ? f.points : 0) + ' من ' + f.weight +
+            (f.measured_at ? ' · ' + esc(f.measured_at) : '') + '</p>' +
+          '<p class="bd-note"><span class="plan-chip">اتغيرت طريقة القياس 16 ديسمبر</span> محركين بدل محرك، ومجموعة الخمس أسئلة الجديدة بقت المرجع — البلوك ده مش مقارنة بالقياس القديم.</p>' : '') +
       (Array.isArray(f.missing) && f.missing.length
         ? '<p class="bd-note warn">مش اتسأل: ' + f.missing.map(x => esc(x)).join('، ') + ' — البلوك محسوب على المحركات اللي اشتغلت بس</p>' : '') +
       '<p class="bd-note">' + source + '</p></div>';
