@@ -141,6 +141,10 @@ function socialsHtml(lead) {
       return '<div class="social-row missing"><span class="soc-name">' + esc(label) + '</span>' +
         gapLine('absent', 'مفيش لينك على صفحة المتجر') + '</div>';
     }
+    if (item.verified === false || !item.handle) {
+      return '<div class="social-row missing"><span class="soc-name">' + esc(label) + '</span>' +
+        gapLine('unverified', 'مش مقيس — الـhandle مش متحقق') + '</div>';
+    }
     const counts = socialCounts(item);
     const url = socialUrl(item);
     return '<div class="social-row found"><span class="soc-name">' + esc(label) + '</span>' +
