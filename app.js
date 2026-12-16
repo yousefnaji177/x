@@ -215,6 +215,20 @@ function creativeHtml(lead) {
   '</div></section>';
 }
 
+function planHtml(lead) {
+  const rows = [
+    ['المنتجات', lead.products],
+    ['تحليل السوق', lead.market],
+    ['خطة ٣ شهور', lead.plan]
+  ].map(([k, v]) => '<div class="social-row ' + (v ? 'found' : 'missing') + '"><span class="soc-name">' + esc(k) + '</span>' +
+      (v ? '<span class="soc-handle" style="text-align:right">' + esc(String(v)) + '</span>'
+         : '<span class="soc-state">مكانها محجوز — البيانات لسه ما وصلتش</span>') + '</div>').join('');
+  return '<section class="section"><h3>المنتجات والسوق والخطة</h3><div class="panel">' +
+    '<div class="social-list">' + rows + '</div>' +
+    '<p class="note">الأقسام دي محجوزة لبيانات بتتبني بره الداشبورد. لحد ما توصل، مفيش أي كلام عنها هنا — مفيش تقديرات ولا خطط مكتوبة بالنيابة عن المتجر.</p>' +
+  '</div></section>';
+}
+
 function isUnmeasured(v) {
   if (v == null) return true;
   const s = String(v).trim();
@@ -1000,6 +1014,8 @@ function sheetHtml(lead) {
   adsHtml(lead) +
 
   creativeHtml(lead) +
+
+  planHtml(lead) +
 
   '<section class="section"><h3>الأوديت</h3><div class="panel">' +
     '<div class="audit-block"><div class="audit-title"><i class="dot warn"></i> المشاكل</div>' +
