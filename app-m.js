@@ -99,6 +99,28 @@ function socialCounts(item) {
   return null;
 }
 
+const GAP = {
+  absent: 'مش موجود',
+  not_published: 'مش منشور من المنصة',
+  needs_login: 'مش متاح من غير تسجيل دخول',
+  not_in_code: 'مش ظاهر في كود الصفحة',
+  unmeasured: 'محتاج قياس'
+};
+const PLATFORM_GAP = {
+  instagram: ['needs_login', 'انستقرام بيحجب عدد المتابعين قبل تسجيل الدخول'],
+  snapchat: ['not_published', 'سناب مش بينشر عدد المتابعين للبروفايلات غير العامة'],
+  tiktok: ['unmeasured', 'عدد المتابعين لسه ما اتقاسش'],
+  facebook: ['unmeasured', 'الصفحة لسه ما اتقاستش'],
+  youtube: ['unmeasured', 'القناة لسه ما اتقاستش'],
+  x: ['unmeasured', 'الحساب لسه ما اتقاس']
+};
+function arabicOnly(t) { return t && /[\u0600-\u06FF]/.test(t) ? t : ''; }
+function gapLine(code, reason) {
+  const label = GAP[code] || GAP.unmeasured;
+  const clean = (reason || '').replace(/\s*[—–-]?\s*يحتاج تأكيد\s*$/,'').trim();
+  return '<span class="soc-state"><b>' + esc(label) + '</b>' + (clean ? ' · ' + esc(clean) : '') + '</span>';
+}
+
 function socialsHtml(lead) {
   const found = {};
   (lead.socials || []).forEach(s => { if (s && s.platform) found[s.platform] = s; });
@@ -109,7 +131,7 @@ function socialsHtml(lead) {
     const label = SOCIAL_LABELS[p] || p;
     if (!item) {
       return '<div class="social-row missing"><span class="soc-name">' + esc(label) + '</span>' +
-        '<span class="soc-state">مش مربوط</span></div>';
+        gapLine('absent', 'مفيش لينك على صفحة المتجر') + '</div>';
     }
     const counts = socialCounts(item);
     const url = socialUrl(item);
@@ -119,7 +141,7 @@ function socialsHtml(lead) {
         : '<span class="soc-handle">' + esc(item.handle) + '</span>') +
       (counts
         ? '<span class="soc-count">' + esc(counts) + '</span>'
-        : '<span class="soc-count unconfirmed">يحتاج تأكيد</span>') +
+        : gapLine.apply(null, PLATFORM_GAP[p] || ['unmeasured', 'العدد لسه ما اتقاس'])) +
       '</div>';
   }).join('');
 
@@ -128,7 +150,7 @@ function socialsHtml(lead) {
     '<div class="social-list">' + rows + '</div>' +
     '<p class="note">المصدر: صفحة المتجر نفسها' +
       (dates.length ? ' · قياس ' + esc(dates.join(', ')) : '') +
-      ' · الأرقام اللي محتاجة تسجيل دخول بتفضل «يحتاج تأكيد».</p>' +
+      ' · كل رقم معاه تاريخه، وكل فراغ معاه اسمه وسببه.</p>' +
   '</div></section>';
 }
 
@@ -148,7 +170,7 @@ function adsHtml(lead) {
       '<span class="soc-count">قياس ' + esc(g.measured_at || '') + '</span></div>');
   } else {
     rows.push('<div class="social-row missing"><span class="soc-name">جوجل</span>' +
-      '<span class="soc-state">' + esc((g && g.reason) || 'النطاق مش متأكد بعد — يحتاج تأكيد') + '</span></div>');
+      gapLine('unmeasured', arabicOnly(g && g.note) || 'لسه ما اتقاس — يتعاد في الباس اللي بعده') + '</div>');
   }
 
   if (m && m.status === 'measured') {
@@ -160,13 +182,15 @@ function adsHtml(lead) {
       '<a class="soc-handle" href="' + esc(m.source) + '" target="_blank" rel="noopener">صفر إعلان نشط</a>' +
       '<span class="soc-count">قياس ' + esc(m.measured_at || '') + '</span></div>');
   } else {
+    const note = arabicOnly(m && m.note);
+    const code = /مش ظاهر|كود الصفحة/.test(note) ? 'not_in_code' : 'unmeasured';
     rows.push('<div class="social-row missing"><span class="soc-name">ميتا</span>' +
-      '<span class="soc-state">' + esc((m && m.reason) || 'مش مربوطة بصفحة ميتا — يحتاج تأكيد') + '</span></div>');
+      gapLine(code, note || 'الصفحة مش مربوطة بحساب ميتا') + '</div>');
   }
 
   return '<section class="section"><h3>الإعلانات — من المكتبات العامة</h3><div class="panel">' +
     '<div class="social-list">' + rows.join('') + '</div>' +
-    '<p class="note">المصدر: Google Ads Transparency و Meta Ad Library، مقروءة من غير تسجيل دخول. الصفر معناه مفيش إعلان للنطاق أو الصفحة دي — مش إن المتجر مش بيعمل إعلانات. اللي مش متقاس بيقول «يحتاج تأكيد»، وعمره ما يتحسب صفر.</p>' +
+    '<p class="note">المصدر: Google Ads Transparency و Meta Ad Library، مقروءة من غير تسجيل دخول. الصفر معناه مفيش إعلان للنطاق أو الصفحة دي — مش إن المتجر مش بيعمل إعلانات. اللي مش متقاس بيقول «محتاج قياس» وسببه، وعمره ما يتحسب صفر.</p>' +
   '</div></section>';
 }
 
@@ -1138,7 +1162,8 @@ function sheetHtml(lead) {
   const factsHtml = (lead.facts || []).map(f => {
     const confirmed = f.confirmed === true;
     const pct = confirmed && f.weight ? Math.round((f.points / f.weight) * 100) : 0;
-    const value = confirmed && f.value ? esc(f.value) : '<span class="unconfirmed">يحتاج تأكيد</span>';
+    const value = confirmed && f.value ? esc(f.value)
+      : gapLine(f.gap || 'unmeasured', arabicOnly(f.value));
     const source = confirmed && f.source
       ? esc(f.source) + (f.measured_at ? ' · ' + esc(f.measured_at) : '')
       : 'لسه ما اتقاسش';
