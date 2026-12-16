@@ -332,6 +332,13 @@ function socialExtraHtml(lead) {
     rows.push(gapRow(nm, 'مش متاح', rs || 'المصدر مش عام'));
   });
 
+  const px = (lead.ads || {}).meta_pixel;
+  if (px && px.status === 'found') {
+    rows.push(row('بيكسل ميتا', 'موجود في الكود', 'قراية كود صفحة المتجر ' + (px.measured_at || '') + ' — لقينا بيكسل ميتا شغال'));
+  } else if (px && px.status === 'not_measured') {
+    rows.push(row('بيكسل ميتا', 'مش مقيس', px.evidence || 'الصفحة مش مقروءة'));
+  }
+
   const m = (lead.ads || {}).meta;
   if (m && m.active_ads > 0) {
     const lo = m.active_ads * 14 * 20, hi = m.active_ads * 30 * 80;
