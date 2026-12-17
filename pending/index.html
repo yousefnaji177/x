@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e6e5f">
+<title>X — ليدز سكاي لايت</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230e6e5f'/%3E%3Cpath d='M10 10l12 12M22 10L10 22' stroke='%23fff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+<style>
+/* كارت ليد مشترك — العناية الشخصية والتمور */
+.lead.card2{display:block;cursor:default;padding:14px 16px;text-align:right}
+.c2-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.c2-name{font-size:15px;font-weight:700}
+.c2-meta{margin:6px 0 0}
+.c2-season{margin:2px 0 0}
+.c2-angle{margin:8px 0 0;line-height:1.75}
+.c2-msg{white-space:pre-wrap;font:inherit;background:#f7f7f5;border-radius:10px;padding:12px 14px;margin:10px 0;line-height:1.9;max-height:none}
+.c2-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:4px}
+.c2-log{margin-top:12px;border-top:1px solid rgba(0,0,0,.08);padding-top:10px}
+.c2-log-t{font-weight:700;font-size:13px;margin-bottom:6px;opacity:.75}
+</style>
+</head>
+<body>
+
+<!-- ============ boot / loading ============ -->
+<section class="auth" id="bootView" hidden>
+  <div class="auth-card center">
+    <div class="spinner" aria-hidden="true"></div>
+    <p class="boot-msg" id="bootMsg">بيفتح...</p>
+    <button class="btn primary wide" id="retryBtn" type="button" hidden>جرّب تاني</button>
+    <p class="auth-foot" id="bootDetail"></p>
+  </div>
+</section>
+
+<!-- ============ login ============ -->
+<section class="auth" id="authView" hidden>
+  <div class="auth-card">
+    <div class="auth-brand">
+      <span class="logo" aria-hidden="true">X</span>
+      <div>
+        <h1>X</h1>
+        <p class="sub">سكاي لايت — فريق المبيعات</p>
+      </div>
+    </div>
+    <form id="loginForm" class="auth-form" autocomplete="on">
+      <label class="field-block">
+        <span>الإيميل</span>
+        <input id="email" type="email" inputmode="email" autocomplete="username" required dir="ltr">
+      </label>
+      <label class="field-block">
+        <span>الباسورد</span>
+        <input id="password" type="password" autocomplete="current-password" required dir="ltr">
+      </label>
+      <button class="btn primary wide" id="loginBtn" type="submit">دخول</button>
+      <p class="auth-msg" id="authMsg" hidden></p>
+    </form>
+    <p class="auth-foot">الحساب بيتعمل بدعوة من المدير.</p>
+  </div>
+</section>
+
+<!-- ============ app ============ -->
+<div id="appView" hidden>
+  <header class="top">
+    <div class="top-bar">
+      <div class="brand">
+        <span class="logo" aria-hidden="true">X</span>
+        <div class="brand-text">
+          <h1>X</h1>
+          <p class="sub" id="sub">—</p>
+        </div>
+      </div>
+      <button class="who" id="whoBtn" type="button">
+        <span id="whoName">—</span>
+        <span class="who-role" id="whoRole"></span>
+      </button>
+    </div>
+
+    <nav class="tabs" id="tabs">
+      <button type="button" data-view="leads" class="on">الليدز</button>
+      <button type="button" data-view="dash">الداشبورد</button>
+      <button type="button" data-view="team" id="teamTab" hidden>الفريق</button>
+    </nav>
+
+    <div id="leadsBar">
+      <div class="funnel" id="funnel"></div>
+      <div class="filters">
+        <label class="field">
+          <span>النيتش</span>
+          <select id="nicheFilter">
+            <option value="care">العناية الشخصية (٨٩)</option>
+            <option value="dates">التمور (٣٥)</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>المدينة</span>
+          <select id="cityFilter"></select>
+        </label>
+        <label class="field">
+          <span>الفئة</span>
+          <select id="categoryFilter"></select>
+        </label>
+        <label class="field">
+          <span>الحالة</span>
+          <select id="statusFilter"></select>
+        </label>
+        <label class="field search-field">
+          <span>بحث</span>
+          <input id="searchInput" type="search" inputmode="search" placeholder="اسم المتجر" autocomplete="off">
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section id="view-leads">
+      <div class="sample-banner" id="sampleBanner" hidden></div>
+      <div id="list" class="list" aria-live="polite"></div>
+      <p id="empty" class="empty" hidden>مفيش ليدز بالفلاتر دي.</p>
+      <p id="error" class="error" hidden></p>
+      <footer class="foot"><span id="footNote"></span></footer>
+    </section>
+
+    <section id="view-dash" hidden></section>
+
+    <section id="view-team" hidden></section>
+  </main>
+</div>
+
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
+  <div class="sheet-bar">
+    <button class="icon-btn" id="closeBtn" type="button" aria-label="قفل">✕</button>
+    <span class="sheet-bar-title" id="sheetTitle">تفاصيل الليد</span>
+  </div>
+  <div class="sheet-body" id="sheetBody"></div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="app-m.js?v=20261217j" defer></script>
+</body>
+</html>
