@@ -764,6 +764,14 @@ function activeLeads() {
 }
 
 function renderFunnel() {
+  if (state.niche === 'dates') {
+    const total = (state.dates || []).length;
+    const held = (state.dates || []).filter(d => d.msg_status !== 'ready').length;
+    el.funnel.innerHTML = STATUS.map(s =>
+      '<div class="funnel-cell" data-status="' + s.key + '"><b>' + (s.key === 'new' ? total : 0) + '</b><span>' + s.label + '</span></div>'
+    ).join('') + '<div class="funnel-cell toggle" data-excluded="1"><b>' + held + '</b><span>مستبعد</span></div>';
+    return;
+  }
   const pool = activeLeads();
   const counts = {};
   STATUS.forEach(s => counts[s.key] = 0);
@@ -1179,7 +1187,10 @@ function renderDates() {
     return;
   }
   el.empty.hidden = true;
-  const dcards = state.dates.map(d => normDates(d));
+  renderFunnel();
+  const q = (state.q || '').trim();
+  const pool = q ? state.dates.filter(d => String(d.store_name || '').indexOf(q) >= 0) : state.dates;
+  const dcards = pool.map(d => normDates(d));
   el.list.innerHTML = datesAnalytics(state.dates) + phoneLine(dcards) + dcards.map(dateRow).join('');
 }
 
@@ -1245,7 +1256,13 @@ el.list.addEventListener('click', e => {
   }
 });
 
-el.niche.addEventListener('change', () => { state.niche = el.niche.value; render(); });
+el.niche.addEventListener('change', () => {
+  state.niche = el.niche.value;
+  const isDates = state.niche === 'dates';
+  [el.city, el.category, el.status].forEach(sel => { if (sel) { sel.disabled = isDates; } });
+  renderFunnel();
+  render();
+});
 el.city.addEventListener('change', () => { state.city = el.city.value; render(); });
 el.category.addEventListener('change', () => { state.category = el.category.value; render(); });
 el.status.addEventListener('change', () => { state.status = el.status.value; renderFunnel(); render(); });
