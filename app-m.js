@@ -1047,9 +1047,15 @@ function shortDate(v) {
   return d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' });
 }
 
+function hookFromMsg(msg) {
+  const m = String(msg || '').match(/انتباهكم:\s*([^.]*)\./);
+  return m ? m[1].replace(/\s+/g, ' ').trim() : '';
+}
+
 function dateRow(c) {
   const meta = [c.niche, c.city, c.platform].filter(Boolean).join(' · ');
-  const summary = shortAngle(c.angle) + (c.callBy ? ' + آخر يوم للمكالمة ' + shortDate(c.callBy) : '');
+  const hook = hookFromMsg(c.msg) || shortAngle(c.angle);
+  const summary = hook + (c.callBy ? ' + آخر يوم للمكالمة ' + shortDate(c.callBy) : '');
   return '<button class="lead" type="button" data-id="' + esc(c.key) + '" data-niche="dates">' +
     '<span class="score ' + scoreClass(c.score) + '">' + esc(c.score == null ? '—' : c.score) + '</span>' +
     '<span class="lead-main">' +
