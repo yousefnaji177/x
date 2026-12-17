@@ -1094,7 +1094,7 @@ function shortDate(v) {
 }
 
 function hookFromMsg(msg) {
-  const m = String(msg || '').match(/انتباهكم:\s*([^.]*)\./);
+  const m = String(msg || '').match(/(?:انتباهكم|وقفتكم):\s*([^.]*)\./);
   return m ? m[1].replace(/\s+/g, ' ').trim() : '';
 }
 
