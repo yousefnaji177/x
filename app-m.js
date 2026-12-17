@@ -890,6 +890,11 @@ async function loadDates() {
 
 /* ---------------- كارت ليد مشترك: العناية الشخصية + التمور ---------------- */
 
+const NICHE_SEASON = {
+  'عسل': 'رمضان وشتاء العسل · الطلب يذرو في رمضان والهدايا',
+  'حلويات': 'رمضان والعشر الأواخر · عيد الفطر ٩ مارس'
+};
+
 const SEASON_CARE = 'الموسم: رمضان ٨ فبراير → يوم التأسيس ٢٢ فبراير ٢٠٢٧ · سوق العناية الشخصية ٨.٠٣ مليار دولار في ٢٠٢٦ (Mordor Intelligence)';
 
 function priorityOf(score) {
@@ -1006,12 +1011,12 @@ function normDates(d) {
     name: d.store_name,
     score: d.score,
     priority: d.priority || priorityOf(d.score),
-    niche: 'التمور',
-    products: d.niche || '',
+    niche: d.niche || 'التمور',
+    products: NICHE_SEASON[d.niche] ? '' : (d.niche || ''),
     city: d.city || '',
     callBy: d.call_by || '',
     platform: platformLabel('', d.url),
-    season: 'الموسم: موسم التمور · آخر يوم للمكالمة: ' + (d.call_by || '—'),
+    season: 'الموسم: ' + (NICHE_SEASON[d.niche] || 'موسم التمور') + ' · آخر يوم للمكالمة: ' + (d.call_by || '—'),
     angle: d.hook || '',
     angleDate: '',
     msg: msg,
