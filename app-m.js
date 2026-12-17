@@ -1233,8 +1233,47 @@ function renderDates() {
   el.list.innerHTML = datesAnalytics(state.dates) + googleLine(state.dates) + phoneLine(dcards) + dcards.map(dateRow).join('');
 }
 
+const NICHE_TABLES = {
+  dates: { table: 'dates_leads', label: 'نيتش التمور' },
+  honey: { table: 'honey_leads', label: 'نيتش العسل' },
+  sweets: { table: 'sweets_leads', label: 'نيتش الحلويات' }
+};
+
+async function loadNicheTable(table) {
+  const key = 'niche_' + table;
+  if (state[key]) return;
+  const { data, error } = await db.from(table)
+    .select('lead_id, store_name, priority, score, call_by, phone, phone_checked, url, niche, hook, products_count, msg_status, note, draft_message, message_plain, wa_link_short, ads')
+    .order('score', { ascending: false })
+    .limit(300);
+  if (error) { el.error.hidden = false; el.error.textContent = 'مش قادر أجيب ليدز ' + table + ': ' + error.message; return; }
+  const order = { A: 0, B: 1, C: 2, D: 3 };
+  state[key] = (data || []).slice().sort((a, b) =>
+    (order[a.priority] ?? 9) - (order[b.priority] ?? 9) || (b.score || 0) - (a.score || 0));
+}
+
+function renderNicheTable(table, label) {
+  const key = 'niche_' + table;
+  const rows = state[key];
+  if (!rows) {
+    el.list.innerHTML = '<p class="loading-row">بجيب ليدز ' + esc(label) + '...</p>';
+    loadNicheTable(table).then(() => renderNicheTable(table, label));
+    return;
+  }
+  const ready = rows.filter(d => d.msg_status === 'ready').length;
+  el.sub.textContent = label + ' · ' + rows.length + ' ليد · ' + ready + ' رسالة جاهزة · ' + (rows.length - ready) + ' محتاج قياس';
+  el.banner.hidden = true;
+  el.empty.hidden = true;
+  renderFunnel();
+  const q = (state.q || '').trim();
+  const pool = q ? rows.filter(d => String(d.store_name || '').indexOf(q) >= 0) : rows;
+  const cards = pool.map(d => normDates(d));
+  el.list.innerHTML = datesAnalytics(rows) + googleLine(rows) + phoneLine(cards) + cards.map(dateRow).join('');
+}
+
 function render() {
-  if (state.niche === 'dates') { renderDates(); return; }
+  const nt = NICHE_TABLES[state.niche];
+  if (nt) { renderNicheTable(nt.table, nt.label); return; }
   const leads = visibleLeads();
   const pub = state.leads.filter(l => l.publish_status === 'published').length;
   const stag = state.leads.length - pub;
