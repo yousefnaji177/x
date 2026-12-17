@@ -878,7 +878,7 @@ function aiHeadline(leads) {
 async function loadDates() {
   if (state.datesLoaded) return;
   const { data, error } = await db.from('dates_leads')
-    .select('lead_id, store_name, priority, score, call_by, phone, phone_checked, url, niche, hook, products_count, msg_status, note, draft_message, message_plain, wa_link_short, ads')
+    .select('lead_id, store_name, priority, score, call_by, phone, phone_checked, url, niche, hook, products_count, msg_status, note, draft_message, message_plain, wa_link_short, ads, extra')
     .order('score', { ascending: false })
     .limit(200);
   if (error) { el.error.hidden = false; el.error.textContent = 'مش قادر أجيب ليدز التمور: ' + error.message; return; }
@@ -1025,8 +1025,9 @@ function normDates(d) {
     phoneIntl: saudiMobileOk(d.phone) ? normSaudiPhone(d.phone) : '',
     phoneOk: saudiMobileOk(d.phone),
     phoneNote: !d.phone ? 'مفيش رقم' : (saudiMobileOk(d.phone) ? (d.phone_checked || 'متحقق') : 'رقم مش متحقق'),
-    wa: saudiMobileOk(d.phone) ? waHref(normSaudiPhone(d.phone), msg) : '',
+    wa: (saudiMobileOk(d.phone) && !!msg) ? waHref(normSaudiPhone(d.phone), msg) : '',
     url: d.url || '',
+    pageTitle: (d.extra && d.extra['العنوان كما في الصفحة']) || '',
     note: d.note || '',
     tags: '',
     detail: false
@@ -1153,7 +1154,9 @@ function dateSheetHtml(d, c) {
           : (c.phone ? '<span class="soc-state" dir="ltr">' + esc(c.phone) + '</span><span class="plan-chip urgent">رقم مش متحقق</span>' : '<span class="soc-state">مفيش رقم منشور</span>')) +
       '</div>' +
       googleRow(d.ads) +
-      (c.wa ? '<a class="btn primary wide" style="margin-top:10px" href="' + esc(c.wa) + '" target="_blank" rel="noopener">افتح واتساب بالرسالة</a>' : '') +
+      (c.wa ? '<a class="btn primary wide" style="margin-top:10px" href="' + esc(c.wa) + '" target="_blank" rel="noopener">افتح واتساب بالرسالة</a>'
+        : '<p class="thin-note" style="margin:10px 0 0">مفيش رسالة — محتاج قياس. مش هينفع يتبعت واتساب قبل ما القياس يوصل.</p>') +
+      (c.pageTitle ? '<p class="thin-note" style="margin:6px 0 0">العنوان على الصفحة: ' + esc(c.pageTitle) + '</p>' : '') +
     '</div></section>' +
     '<section class="section"><h3>سجل الليد</h3><div class="panel"><p class="muted">مفيش سجل حركة لليد ده لسه.</p></div></section>';
 }
@@ -1193,7 +1196,7 @@ const NICHE_FACTS = {
   ],
   honey: [
     'وزارة البيئة والمياه والزراعة (٢٠٢٦): إنتاج العسل الطبيعي في السعودية ٧٬٧٨٦ طن في السنة (مؤكد من وكالة الأنباء السعودية)',
-    '٣٠٬٠٠٠ نحال في السعودية (٢٠٢٥، الشرق الأوسط نقلاً عن واس)',
+    'أكثر من ١٠٬٠٠٠ نحال ونحّالة مرخّص يديرون أكثر من مليوني خلية (وزارة البيئة والمياه والزراعة) · تقدير أوسع: ٣٠٬٠٠٠ نحال (٢٠٢٥، الشرق الأوسط نقلاً عن واس)',
     'SallaData/ZidData (نوفمبر ٢٠٢٦): ٤٨٩ متجر فئة تمور وعسل على سلة مقابل ١٥٠ على زد',
     'تقويم ١٤٤٨/٢٠٢٧: رمضان يبدأ ٨ فبراير · يوم التأسيس ٢٢ فبراير'
   ],
@@ -1269,7 +1272,7 @@ async function loadNicheTable(table) {
   const key = 'niche_' + table;
   if (state[key]) return;
   const { data, error } = await db.from(table)
-    .select('lead_id, store_name, priority, score, call_by, phone, phone_checked, url, niche, hook, products_count, msg_status, note, draft_message, message_plain, wa_link_short, ads')
+    .select('lead_id, store_name, priority, score, call_by, phone, phone_checked, url, niche, hook, products_count, msg_status, note, draft_message, message_plain, wa_link_short, ads, extra')
     .order('score', { ascending: false })
     .limit(300);
   if (error) { el.error.hidden = false; el.error.textContent = 'مش قادر أجيب ليدز ' + table + ': ' + error.message; return; }
