@@ -888,6 +888,29 @@ function platformLabel(v, url) {
   return '';
 }
 
+function normSaudiPhone(raw) {
+  const dig = digitsOnly(raw);
+  if (!dig) return '';
+  let intl = dig;
+  if (intl.indexOf('00966') === 0) intl = intl.slice(2);
+  else if (intl.indexOf('00') === 0) intl = intl.slice(2);
+  if (/^05[0-9]{8}$/.test(intl)) intl = '966' + intl.slice(1);
+  else if (/^5[0-9]{8}$/.test(intl)) intl = '966' + intl;
+  return intl;
+}
+
+function saudiMobileOk(raw) {
+  return /^9665[0-9]{8}$/.test(normSaudiPhone(raw));
+}
+
+function phoneLine(cards) {
+  let ok = 0, bad = 0;
+  cards.forEach(c => { if (c.phoneOk) ok++; else bad++; });
+  return '<div class="ai-head" style="margin:0 0 10px;padding:10px 12px;border-radius:10px;background:#fff7ed;color:#7c2d12;font-size:13px;line-height:1.7">' +
+    '<b>فحص الأرقام</b> · ' + ok + ' رقم متحقق · ' + bad + ' مش متحقق (بعد ٩٦٦ لازم ٩ أرقام تبدأ بـ٥)' +
+    '</div>';
+}
+
 function waHref(phone, msg) {
   const num = digitsOnly(phone);
   if (!num) return '';
@@ -903,6 +926,7 @@ function normCare(l) {
   const measuredOn = (l.ai_detail && l.ai_detail.measured_on) || '';
   const num = digitsOnly(l.whatsapp);
   const shared = num ? sharedNumberCount(num) : 0;
+  const okPhone = saudiMobileOk(l.whatsapp) && shared < 2;
   return {
     key: l.id,
     name: l.name,
@@ -917,8 +941,10 @@ function normCare(l) {
     msg: l.draft_message || '',
     ready: !!(l.draft_message && l.draft_message.trim()),
     phone: l.whatsapp || '',
-    phoneNote: num ? (shared > 1 ? 'الرقم متكرر على ' + shared + ' متاجر — غير مؤكد' : 'متأكد') : 'مفيش رقم منشور',
-    wa: waHref(l.whatsapp, l.draft_message),
+    phoneIntl: okPhone ? normSaudiPhone(l.whatsapp) : '',
+    phoneOk: okPhone,
+    phoneNote: !num ? 'مفيش رقم منشور' : (shared > 1 ? 'مكرر على ' + shared + ' متاجر — غير مؤكد' : (okPhone ? 'متحقق' : 'رقم مش متحقق')),
+    wa: okPhone ? waHref(normSaudiPhone(l.whatsapp), l.draft_message) : '',
     url: l.website || '',
     tags: (l.is_sample ? 'نموذج' : '') + (l.excluded ? ' مستبعد' : ''),
     detail: true
@@ -941,8 +967,10 @@ function normDates(d) {
     msg: msg,
     ready: d.msg_status === 'ready' && !!msg,
     phone: d.phone || '',
-    phoneNote: d.phone_checked || (d.phone ? 'محتاج تأكيد' : 'مفيش رقم'),
-    wa: waHref(d.phone, msg),
+    phoneIntl: saudiMobileOk(d.phone) ? normSaudiPhone(d.phone) : '',
+    phoneOk: saudiMobileOk(d.phone),
+    phoneNote: !d.phone ? 'مفيش رقم' : (saudiMobileOk(d.phone) ? (d.phone_checked || 'متحقق') : 'رقم مش متحقق'),
+    wa: saudiMobileOk(d.phone) ? waHref(normSaudiPhone(d.phone), msg) : '',
     url: d.url || '',
     note: d.note || '',
     tags: '',
@@ -967,7 +995,8 @@ function sharedCard(c) {
     (c.msg ? '<pre class="c2-msg" dir="rtl">' + esc(c.msg) + '</pre>' : '') +
     '<div class="c2-actions">' +
       (c.msg ? '<button class="btn small" type="button" data-copy="' + esc(c.key) + '">نسخ الرسالة</button>' : '') +
-      (c.phone ? '<span class="coverage-pill" dir="ltr">' + esc(c.phone) + '</span>' : '') +
+      (c.phoneOk ? '<span class="coverage-pill" dir="ltr">+' + esc(c.phoneIntl) + '</span>'
+        : (c.phone ? '<span class="coverage-pill thin" dir="ltr">' + esc(c.phone) + '</span>' : '')) +
       '<span class="thin-note">الرقم متأكد؟ ' + esc(c.phoneNote) + '</span>' +
       (c.wa ? '<a class="btn primary small" href="' + esc(c.wa) + '" target="_blank" rel="noopener">افتح واتساب بالرسالة</a>' : '') +
       (c.url ? '<a class="thin-note" href="' + esc(c.url) + '" target="_blank" rel="noopener">المتجر</a>' : '') +
@@ -1015,7 +1044,8 @@ function renderDates() {
     return;
   }
   el.empty.hidden = true;
-  el.list.innerHTML = state.dates.map(d => sharedCard(normDates(d))).join('');
+  const dcards = state.dates.map(d => normDates(d));
+  el.list.innerHTML = phoneLine(dcards) + dcards.map(sharedCard).join('');
 }
 
 function render() {
@@ -1039,7 +1069,8 @@ function render() {
   }
   el.empty.hidden = true;
 
-  el.list.innerHTML = aiHeadline(leads) + leads.map(l => sharedCard(normCare(l))).join('');
+  const cards = leads.map(l => normCare(l));
+  el.list.innerHTML = phoneLine(cards) + aiHeadline(leads) + cards.map(sharedCard).join('');
   fillTimelines(leads);
 }
 
