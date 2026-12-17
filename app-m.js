@@ -959,7 +959,8 @@ function normDates(d) {
     name: d.store_name,
     score: d.score,
     priority: d.priority || priorityOf(d.score),
-    niche: d.niche || 'التمور',
+    niche: 'التمور',
+    products: d.niche || '',
     city: d.city || '',
     callBy: d.call_by || '',
     platform: platformLabel('', d.url),
@@ -1084,6 +1085,7 @@ function dateSheetHtml(d, c) {
         '<span class="coverage-pill' + (c.ready ? '' : ' thin') + '">' + (c.ready ? 'رسالة جاهزة' : 'مش متسند') + '</span>' +
       '</div>' +
       (meta ? '<p class="thin-note" style="margin:6px 0 0">' + esc(meta) + '</p>' : '') +
+      (c.products ? '<p class="thin-note" style="margin:2px 0 0">الأصناف: ' + esc(c.products) + '</p>' : '') +
       '<p class="thin-note" style="margin:2px 0 0">' + esc(c.season) + '</p>' +
       (c.angle ? '<p style="margin:8px 0 0;line-height:1.75"><b>الزاوية:</b> ' + esc(c.angle) + '</p>' : '') +
     '</div></section>' +
