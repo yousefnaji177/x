@@ -459,6 +459,7 @@ function identityHtml(lead) {
   } else {
     rows.push('<div class="id-row"><span class="id-label">واتساب</span><span class="soc-state">مفيش رقم منشور</span></div>');
   }
+  rows.push(googleRow(lead.ads));
   return '<section class="section"><div class="panel id-panel">' + rows.join('') + '</div></section>';
 }
 
@@ -875,7 +876,7 @@ function aiHeadline(leads) {
 async function loadDates() {
   if (state.datesLoaded) return;
   const { data, error } = await db.from('dates_leads')
-    .select('lead_id, store_name, priority, score, call_by, phone, phone_checked, url, niche, hook, products_count, msg_status, note, draft_message, message_plain, wa_link_short')
+    .select('lead_id, store_name, priority, score, call_by, phone, phone_checked, url, niche, hook, products_count, msg_status, note, draft_message, message_plain, wa_link_short, ads')
     .order('score', { ascending: false })
     .limit(200);
   if (error) { el.error.hidden = false; el.error.textContent = 'مش قادر أجيب ليدز التمور: ' + error.message; return; }
@@ -914,6 +915,38 @@ function normSaudiPhone(raw) {
 
 function saudiMobileOk(raw) {
   return /^9665[0-9]{8}$/.test(normSaudiPhone(raw));
+}
+
+function gads(obj) {
+  return (obj && obj.google) ? obj.google : null;
+}
+
+function googleLine(items) {
+  let live = 0, ads = 0, zero = 0, un = 0;
+  items.forEach(it => {
+    const g = gads(it.ads);
+    if (!g) { un++; return; }
+    if (g.status === 'measured') { live++; ads += (Number(g.ads) || 0); }
+    else if (g.status === 'confirmed_zero') zero++;
+    else un++;
+  });
+  if (!items.length) return '';
+  return '<div class="ai-head" style="margin:0 0 10px;padding:10px 12px;border-radius:10px;background:#eef6ff;color:#0b3d66;font-size:13px;line-height:1.7">' +
+    '<b>إعلانات جوجل</b> · ' + live + ' عندهم إعلانات شغالة (' + ads + ' إعلان) · ' + zero + ' صفر مؤكد · ' + un + ' مش متاح' +
+    '</div>';
+}
+
+function googleRow(obj) {
+  const g = gads(obj);
+  if (!g) return '<div class="id-row"><span class="id-label">إعلانات جوجل</span><span class="soc-state">مش مقيس</span></div>';
+  let val;
+  if (g.status === 'measured') val = '<b>' + esc(g.ads) + '</b> إعلان شغال';
+  else if (g.status === 'confirmed_zero') val = 'مفيش إعلانات جوجل على الدومين (صفر مؤكد)';
+  else val = 'مش متاح' + (g.note ? ' — ' + esc(g.note) : '');
+  return '<div class="id-row"><span class="id-label">إعلانات جوجل</span><span class="soc-state">' + val + '</span>' +
+    (g.source ? '<a class="id-note" href="' + esc(g.source) + '" target="_blank" rel="noopener">المصدر</a>' : '') +
+    (g.measured_at ? '<span class="id-note">' + esc(g.measured_at) + '</span>' : '') +
+    '</div>';
 }
 
 function phoneLine(cards) {
@@ -1112,6 +1145,7 @@ function dateSheetHtml(d, c) {
           ? '<a class="id-link" href="https://wa.me/' + esc(c.phoneIntl) + '" target="_blank" rel="noopener" dir="ltr">+' + esc(c.phoneIntl) + '</a>'
           : (c.phone ? '<span class="soc-state" dir="ltr">' + esc(c.phone) + '</span><span class="plan-chip urgent">رقم مش متحقق</span>' : '<span class="soc-state">مفيش رقم منشور</span>')) +
       '</div>' +
+      googleRow(d.ads) +
       (c.wa ? '<a class="btn primary wide" style="margin-top:10px" href="' + esc(c.wa) + '" target="_blank" rel="noopener">افتح واتساب بالرسالة</a>' : '') +
     '</div></section>' +
     '<section class="section"><h3>سجل الليد</h3><div class="panel"><p class="muted">مفيش سجل حركة لليد ده لسه.</p></div></section>';
@@ -1195,7 +1229,7 @@ function renderDates() {
   const q = (state.q || '').trim();
   const pool = q ? state.dates.filter(d => String(d.store_name || '').indexOf(q) >= 0) : state.dates;
   const dcards = pool.map(d => normDates(d));
-  el.list.innerHTML = datesAnalytics(state.dates) + phoneLine(dcards) + dcards.map(dateRow).join('');
+  el.list.innerHTML = datesAnalytics(state.dates) + googleLine(state.dates) + phoneLine(dcards) + dcards.map(dateRow).join('');
 }
 
 function render() {
@@ -1219,7 +1253,7 @@ function render() {
   }
   el.empty.hidden = true;
 
-  el.list.innerHTML = phoneLine(leads.map(l => ({ phoneOk: saudiMobileOk(l.whatsapp) && sharedNumberCount(digitsOnly(l.whatsapp)) < 2 }))) + aiHeadline(leads) + leads.map(l => {
+  el.list.innerHTML = googleLine(leads) + phoneLine(leads.map(l => ({ phoneOk: saudiMobileOk(l.whatsapp) && sharedNumberCount(digitsOnly(l.whatsapp)) < 2 }))) + aiHeadline(leads) + leads.map(l => {
     const why = (l.audit && l.audit.summary) ? l.audit.summary : '';
     const reviewed = !!l.report_reviewed_at;
     return '<button class="lead' + (l.excluded ? ' is-excluded' : '') + '" type="button" data-id="' + esc(l.id) + '">' +
