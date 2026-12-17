@@ -1154,7 +1154,9 @@ function dateSheetHtml(d, c) {
 }
 
 function openDate(id) {
-  const d = state.dates.find(x => x.lead_id === id);
+  const nt = NICHE_TABLES[state.niche];
+  const pool = nt ? (state['niche_' + nt.table] || []) : (state.dates || []);
+  const d = pool.find(x => x.lead_id === id);
   if (!d) return;
   const c = normDates(d);
   currentLeadId = null;
