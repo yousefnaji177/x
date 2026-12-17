@@ -449,11 +449,12 @@ function identityHtml(lead) {
   }
   if (num) {
     const suspect = shared > 1;
+    const okPhone = saudiMobileOk(lead.whatsapp) && !suspect;
     rows.push('<div class="id-row"><span class="id-label">واتساب</span>' +
-      (suspect
-        ? '<span class="soc-state">' + esc(lead.whatsapp) + '</span><span class="plan-chip urgent">رقم غير مؤكد</span>' +
-          '<span class="id-note">الرقم ده متكرر على ' + shared + ' متاجر — شكله قيمة قالب مش رقم المتجر.</span>'
-        : '<a class="id-link" href="https://wa.me/' + esc(num) + '" target="_blank" rel="noopener">' + esc(lead.whatsapp) + '</a>') +
+      (okPhone
+        ? '<a class="id-link" href="https://wa.me/' + esc(normSaudiPhone(lead.whatsapp)) + '" target="_blank" rel="noopener" dir="ltr">+' + esc(normSaudiPhone(lead.whatsapp)) + '</a>'
+        : '<span class="soc-state" dir="ltr">' + esc(lead.whatsapp) + '</span><span class="plan-chip urgent">رقم مش متحقق</span>' +
+          (suspect ? '<span class="id-note">الرقم ده متكرر على ' + shared + ' متاجر — شكله قيمة قالب مش رقم المتجر.</span>' : '')) +
       '</div>');
   } else {
     rows.push('<div class="id-row"><span class="id-label">واتساب</span><span class="soc-state">مفيش رقم منشور</span></div>');
@@ -959,7 +960,8 @@ function normDates(d) {
     score: d.score,
     priority: d.priority || priorityOf(d.score),
     niche: d.niche || 'التمور',
-    city: '',
+    city: d.city || '',
+    callBy: d.call_by || '',
     platform: platformLabel('', d.url),
     season: 'الموسم: موسم التمور · آخر يوم للمكالمة: ' + (d.call_by || '—'),
     angle: d.hook || '',
@@ -1034,6 +1036,80 @@ async function fillTimelines(leads) {
   });
 }
 
+function shortAngle(t) {
+  return String(t || '').replace(/\(قياس[^)]*\)/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function shortDate(v) {
+  if (!v) return '';
+  const d = new Date(String(v).slice(0, 10) + 'T00:00:00');
+  if (isNaN(d.getTime())) return String(v);
+  return d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' });
+}
+
+function dateRow(c) {
+  const meta = [c.niche, c.city, c.platform].filter(Boolean).join(' · ');
+  const summary = shortAngle(c.angle) + (c.callBy ? ' + آخر يوم للمكالمة ' + shortDate(c.callBy) : '');
+  return '<button class="lead" type="button" data-id="' + esc(c.key) + '" data-niche="dates">' +
+    '<span class="score ' + scoreClass(c.score) + '">' + esc(c.score == null ? '—' : c.score) + '</span>' +
+    '<span class="lead-main">' +
+      '<span class="lead-name">' + esc(c.name) + '</span>' +
+      '<span class="lead-meta">' + esc(meta) +
+        '<span class="status-pill st-new">جديد</span>' +
+        '<span class="coverage-pill' + (c.ready ? '' : ' thin') + '">' + (c.ready ? 'رسالة جاهزة' : 'مش متسند') + '</span>' +
+        '<span class="coverage-pill">أولوية ' + esc(c.priority) + '</span>' +
+        (c.phoneOk ? '' : (c.phone ? '<span class="coverage-pill thin">رقم مش متحقق</span>' : '')) +
+      '</span>' +
+      (summary ? '<span class="lead-why">' + esc(summary) + '</span>' : '') +
+    '</span>' +
+    '<span class="chev" aria-hidden="true">' +
+      '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>' +
+    '</span>' +
+  '</button>';
+}
+
+function dateSheetHtml(d, c) {
+  const meta = [c.niche, c.city, c.platform].filter(Boolean).join(' · ');
+  return '<section class="section"><div class="panel">' +
+      '<div class="c2-head">' +
+        '<span class="score ' + scoreClass(c.score) + '">' + esc(c.score == null ? '—' : c.score) + '</span>' +
+        '<b class="c2-name">' + esc(c.name) + '</b>' +
+        '<span class="coverage-pill">أولوية ' + esc(c.priority) + '</span>' +
+        '<span class="coverage-pill' + (c.ready ? '' : ' thin') + '">' + (c.ready ? 'رسالة جاهزة' : 'مش متسند') + '</span>' +
+      '</div>' +
+      (meta ? '<p class="thin-note" style="margin:6px 0 0">' + esc(meta) + '</p>' : '') +
+      '<p class="thin-note" style="margin:2px 0 0">' + esc(c.season) + '</p>' +
+      (c.angle ? '<p style="margin:8px 0 0;line-height:1.75"><b>الزاوية:</b> ' + esc(c.angle) + '</p>' : '') +
+    '</div></section>' +
+    (c.msg ? '<section class="section"><div class="panel"><pre class="c2-msg" dir="rtl">' + esc(c.msg) + '</pre>' +
+      '<button class="btn primary wide" type="button" data-copy="' + esc(c.key) + '">نسخ الرسالة</button></div></section>' : '') +
+    '<section class="section"><div class="panel">' +
+      '<div class="id-row"><span class="id-label">الموقع</span>' +
+        (c.url ? '<a class="id-link" href="' + esc(c.url) + '" target="_blank" rel="noopener">' + esc(String(c.url).replace(/^https?:\/\//, '').replace(/\/$/, '')) + '</a>' : '<span class="soc-state">مش متاح</span>') +
+      '</div>' +
+      '<div class="id-row"><span class="id-label">واتساب</span>' +
+        (c.phoneOk
+          ? '<a class="id-link" href="https://wa.me/' + esc(c.phoneIntl) + '" target="_blank" rel="noopener" dir="ltr">+' + esc(c.phoneIntl) + '</a>'
+          : (c.phone ? '<span class="soc-state" dir="ltr">' + esc(c.phone) + '</span><span class="plan-chip urgent">رقم مش متحقق</span>' : '<span class="soc-state">مفيش رقم منشور</span>')) +
+      '</div>' +
+      (c.wa ? '<a class="btn primary wide" style="margin-top:10px" href="' + esc(c.wa) + '" target="_blank" rel="noopener">افتح واتساب بالرسالة</a>' : '') +
+    '</div></section>' +
+    '<section class="section"><h3>سجل الليد</h3><div class="panel"><p class="muted">مفيش سجل حركة لليد ده لسه.</p></div></section>';
+}
+
+function openDate(id) {
+  const d = state.dates.find(x => x.lead_id === id);
+  if (!d) return;
+  const c = normDates(d);
+  currentLeadId = null;
+  el.sheetBody.innerHTML = dateSheetHtml(d, c);
+  el.sheet.hidden = false;
+  document.body.classList.add('locked');
+  el.sheet.scrollTop = 0;
+  const cp = el.sheetBody.querySelector('[data-copy]');
+  if (cp) cp.addEventListener('click', () => copyText(c.msg || '', cp));
+}
+
 function renderDates() {
   const ready = state.dates.filter(d => d.msg_status === 'ready').length;
   el.sub.textContent = 'نيتش التمور · ' + state.dates.length + ' ليد · ' + ready + ' رسالة جاهزة';
@@ -1045,7 +1121,7 @@ function renderDates() {
   }
   el.empty.hidden = true;
   const dcards = state.dates.map(d => normDates(d));
-  el.list.innerHTML = phoneLine(dcards) + dcards.map(sharedCard).join('');
+  el.list.innerHTML = phoneLine(dcards) + dcards.map(dateRow).join('');
 }
 
 function render() {
@@ -1069,9 +1145,29 @@ function render() {
   }
   el.empty.hidden = true;
 
-  const cards = leads.map(l => normCare(l));
-  el.list.innerHTML = phoneLine(cards) + aiHeadline(leads) + cards.map(sharedCard).join('');
-  fillTimelines(leads);
+  el.list.innerHTML = phoneLine(leads.map(l => ({ phoneOk: saudiMobileOk(l.whatsapp) && sharedNumberCount(digitsOnly(l.whatsapp)) < 2 }))) + aiHeadline(leads) + leads.map(l => {
+    const why = (l.audit && l.audit.summary) ? l.audit.summary : '';
+    const reviewed = !!l.report_reviewed_at;
+    return '<button class="lead' + (l.excluded ? ' is-excluded' : '') + '" type="button" data-id="' + esc(l.id) + '">' +
+      '<span class="score ' + scoreClass(leadScore(l)) + '">' + leadScore(l) + '</span>' +
+      '<span class="lead-main">' +
+        '<span class="lead-name">' + esc(l.name) +
+          (l.is_sample ? '<span class="tag-sample">نموذج</span>' : '') +
+          (l.excluded ? '<span class="tag-excluded">مستبعد</span>' : '') +
+        '</span>' +
+        '<span class="lead-meta">' + esc(cityLabel(l.city)) + ' · ' + esc(l.category || '') +
+          '<span class="coverage-pill' + (coverage(l) < 100 ? ' thin' : '') + '">' + coverage(l) + '% متقاس</span>' +
+          '<span class="status-pill st-' + esc(l.status) + '">' + esc(STATUS_LABEL[l.status] || l.status) + '</span>' +
+          (reviewed ? '<span class="review-pill ok">معتمد</span>' : '') +
+          (isManager() ? '<span class="owner-pill">' + esc(ownerName(l.owner_id)) + '</span>' : '') +
+        '</span>' +
+        (why ? '<span class="lead-why">' + esc(why) + '</span>' : '') +
+      '</span>' +
+      '<span class="chev" aria-hidden="true">' +
+        '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>' +
+      '</span>' +
+    '</button>';
+  }).join('');
 }
 
 el.list.addEventListener('click', e => {
@@ -1084,7 +1180,10 @@ el.list.addEventListener('click', e => {
     return;
   }
   const btn = e.target.closest('[data-id]');
-  if (btn) openLead(btn.getAttribute('data-id'));
+  if (btn) {
+    if (btn.getAttribute('data-niche') === 'dates') openDate(btn.getAttribute('data-id'));
+    else openLead(btn.getAttribute('data-id'));
+  }
 });
 
 el.niche.addEventListener('change', () => { state.niche = el.niche.value; render(); });
