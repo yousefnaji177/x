@@ -872,27 +872,137 @@ async function loadDates() {
   state.datesLoaded = true;
 }
 
-function dateCard(d) {
-  const ready = d.msg_status === 'ready';
+/* ---------------- كارت ليد مشترك: العناية الشخصية + التمور ---------------- */
+
+const SEASON_CARE = 'الموسم: رمضان ٨ فبراير → يوم التأسيس ٢٢ فبراير ٢٠٢٧ · سوق العناية الشخصية ٨.٠٣ مليار دولار في ٢٠٢٦ (Mordor Intelligence)';
+
+function priorityOf(score) {
+  const n = Number(score) || 0;
+  return n >= 90 ? 'A' : n >= 80 ? 'B' : n >= 65 ? 'C' : 'D';
+}
+
+function platformLabel(v, url) {
+  const t = String(v || '') + ' ' + String(url || '');
+  if (/zid|زد/i.test(t)) return 'زد';
+  if (/salla|سلة/i.test(t)) return 'سلة';
+  return '';
+}
+
+function waHref(phone, msg) {
+  const num = digitsOnly(phone);
+  if (!num) return '';
+  const txt = String(msg || '').trim();
+  if (txt && encodeURIComponent(txt).length <= 3000) return 'https://wa.me/' + num + '?text=' + encodeURIComponent(txt);
+  return 'https://wa.me/' + num;
+}
+
+function normCare(l) {
+  const a = l.audit || {};
+  const score = leadScore(l);
+  const angle = a.summary || (l.problems && l.problems[0]) || '';
+  const measuredOn = (l.ai_detail && l.ai_detail.measured_on) || '';
+  const num = digitsOnly(l.whatsapp);
+  const shared = num ? sharedNumberCount(num) : 0;
+  return {
+    key: l.id,
+    name: l.name,
+    score: score,
+    priority: priorityOf(score),
+    niche: l.category || 'العناية الشخصية',
+    city: cityLabel(l.city),
+    platform: platformLabel(l.platform, l.website),
+    season: SEASON_CARE,
+    angle: angle,
+    angleDate: (angle.indexOf('قياس') >= 0) ? '' : measuredOn,
+    msg: l.draft_message || '',
+    ready: !!(l.draft_message && l.draft_message.trim()),
+    phone: l.whatsapp || '',
+    phoneNote: num ? (shared > 1 ? 'الرقم متكرر على ' + shared + ' متاجر — غير مؤكد' : 'متأكد') : 'مفيش رقم منشور',
+    wa: waHref(l.whatsapp, l.draft_message),
+    url: l.website || '',
+    tags: (l.is_sample ? 'نموذج' : '') + (l.excluded ? ' مستبعد' : ''),
+    detail: true
+  };
+}
+
+function normDates(d) {
   const msg = d.draft_message || d.message_plain || '';
-  return '<article class="lead" style="display:block;cursor:default">' +
-    '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
-      '<span class="score">' + esc(d.score ?? '—') + '</span>' +
-      '<b style="font-size:15px">' + esc(d.store_name) + '</b>' +
-      '<span class="coverage-pill">أولوية ' + esc(d.priority || '—') + '</span>' +
-      '<span class="coverage-pill' + (ready ? '' : ' thin') + '">' + (ready ? 'رسالة جاهزة' : 'مستبعد') + '</span>' +
+  return {
+    key: d.lead_id,
+    name: d.store_name,
+    score: d.score,
+    priority: d.priority || priorityOf(d.score),
+    niche: d.niche || 'التمور',
+    city: '',
+    platform: platformLabel('', d.url),
+    season: 'الموسم: موسم التمور · آخر يوم للمكالمة: ' + (d.call_by || '—'),
+    angle: d.hook || '',
+    angleDate: '',
+    msg: msg,
+    ready: d.msg_status === 'ready' && !!msg,
+    phone: d.phone || '',
+    phoneNote: d.phone_checked || (d.phone ? 'محتاج تأكيد' : 'مفيش رقم'),
+    wa: waHref(d.phone, msg),
+    url: d.url || '',
+    note: d.note || '',
+    tags: '',
+    detail: false
+  };
+}
+
+function sharedCard(c) {
+  const meta = [c.niche, c.city, c.platform].filter(Boolean).join(' · ');
+  return '<article class="lead card2" data-key="' + esc(c.key) + '">' +
+    '<div class="c2-head">' +
+      '<span class="score ' + scoreClass(c.score) + '">' + esc(c.score == null ? '—' : c.score) + '</span>' +
+      '<b class="c2-name">' + esc(c.name) + '</b>' +
+      '<span class="coverage-pill">أولوية ' + esc(c.priority) + '</span>' +
+      '<span class="coverage-pill' + (c.ready ? '' : ' thin') + '">' + (c.ready ? 'رسالة جاهزة' : 'مش متسند') + '</span>' +
+      (c.tags ? '<span class="thin-note">' + esc(c.tags) + '</span>' : '') +
     '</div>' +
-    '<p class="thin-note" style="margin:6px 0 2px">' + esc(d.niche || '') + ' · آخر يوم للمكالمة: ' + esc(d.call_by || '—') + '</p>' +
-    (d.hook ? '<p style="margin:4px 0"><b>الزاوية:</b> ' + esc(d.hook) + '</p>' : '') +
-    (d.note ? '<p class="thin-note">' + esc(d.note) + '</p>' : '') +
-    (msg ? '<pre dir="rtl" style="white-space:pre-wrap;font:inherit;background:#f7f7f5;padding:10px;border-radius:8px;margin:8px 0">' + esc(msg) + '</pre>' : '') +
-    '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
-      (d.wa_link_short ? '<a class="btn primary" href="' + esc(d.wa_link_short) + '" target="_blank" rel="noopener">افتح واتساب بالرسالة</a>' : '') +
-      (d.phone ? '<span class="coverage-pill" dir="ltr">' + esc(d.phone) + '</span>' : '') +
-      (d.phone_checked ? '<span class="thin-note">' + esc(d.phone_checked) + '</span>' : '') +
-      (d.url ? '<a class="thin-note" href="' + esc(d.url) + '" target="_blank" rel="noopener">المتجر</a>' : '') +
+    (meta ? '<p class="thin-note c2-meta">' + esc(meta) + '</p>' : '') +
+    '<p class="thin-note c2-season">' + esc(c.season) + '</p>' +
+    (c.angle ? '<p class="c2-angle"><b>الزاوية:</b> ' + esc(c.angle) +
+      (c.angleDate ? ' <span class="coverage-pill thin">قياس ' + esc(c.angleDate) + '</span>' : '') + '</p>' : '') +
+    (c.msg ? '<pre class="c2-msg" dir="rtl">' + esc(c.msg) + '</pre>' : '') +
+    '<div class="c2-actions">' +
+      (c.msg ? '<button class="btn small" type="button" data-copy="' + esc(c.key) + '">نسخ الرسالة</button>' : '') +
+      (c.phone ? '<span class="coverage-pill" dir="ltr">' + esc(c.phone) + '</span>' : '') +
+      '<span class="thin-note">الرقم متأكد؟ ' + esc(c.phoneNote) + '</span>' +
+      (c.wa ? '<a class="btn primary small" href="' + esc(c.wa) + '" target="_blank" rel="noopener">افتح واتساب بالرسالة</a>' : '') +
+      (c.url ? '<a class="thin-note" href="' + esc(c.url) + '" target="_blank" rel="noopener">المتجر</a>' : '') +
+      (c.detail ? '<button class="btn small" type="button" data-id="' + esc(c.key) + '">تفاصيل</button>' : '') +
+    '</div>' +
+    '<div class="c2-log">' +
+      '<div class="c2-log-t">سجل الليد</div>' +
+      '<div class="tl" data-key="' + esc(c.key) + '"><p class="muted">' +
+        (c.detail ? 'بيتحمّل...' : 'مفيش سجل حركة لليد ده لسه.') + '</p></div>' +
     '</div>' +
   '</article>';
+}
+
+async function fillTimelines(leads) {
+  const ids = leads.map(l => l.id);
+  if (!ids.length) return;
+  const { data } = await db.from('activities')
+    .select('store_id, actor_id, kind, body, from_status, to_status, created_at')
+    .in('store_id', ids)
+    .order('created_at', { ascending: false })
+    .limit(500);
+  const by = {};
+  (data || []).forEach(a => { (by[a.store_id] = by[a.store_id] || []).push(a); });
+  ids.forEach(id => {
+    const box = el.list.querySelector('.tl[data-key="' + id + '"]');
+    if (!box) return;
+    const rows = by[id] || [];
+    box.innerHTML = rows.length
+      ? rows.slice(0, 3).map(a =>
+          '<div class="act-row"><span class="act-who">' + esc(ownerName(a.actor_id)) + '</span>' +
+          '<span class="act-what">' + esc(activityText(a)) + '</span>' +
+          '<span class="act-when">' + esc(new Date(a.created_at).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' })) + '</span></div>'
+        ).join('')
+      : '<p class="muted">مفيش حركة على الليد ده لسه.</p>';
+  });
 }
 
 function renderDates() {
@@ -905,7 +1015,7 @@ function renderDates() {
     return;
   }
   el.empty.hidden = true;
-  el.list.innerHTML = state.dates.map(dateCard).join('');
+  el.list.innerHTML = state.dates.map(d => sharedCard(normDates(d))).join('');
 }
 
 function render() {
@@ -929,33 +1039,20 @@ function render() {
   }
   el.empty.hidden = true;
 
-  el.list.innerHTML = aiHeadline(leads) + leads.map(l => {
-    const why = (l.audit && l.audit.summary) ? l.audit.summary : '';
-    const reviewed = !!l.report_reviewed_at;
-    return '<button class="lead' + (l.excluded ? ' is-excluded' : '') + '" type="button" data-id="' + esc(l.id) + '">' +
-      '<span class="score ' + scoreClass(leadScore(l)) + '">' + leadScore(l) + '</span>' +
-      '<span class="lead-main">' +
-        '<span class="lead-name">' + esc(l.name) +
-          (l.is_sample ? '<span class="tag-sample">نموذج</span>' : '') +
-          (l.excluded ? '<span class="tag-excluded">مستبعد</span>' : '') +
-        '</span>' +
-        '<span class="lead-meta">' + esc(cityLabel(l.city)) + ' · ' + esc(l.category || '') +
-          '<span class="coverage-pill' + (coverage(l) < 100 ? ' thin' : '') + '">' + coverage(l) + '% متقاس</span>' +
-          '<span class="status-pill st-' + esc(l.status) + '">' + esc(STATUS_LABEL[l.status] || l.status) + '</span>' +
-          (reviewed ? '<span class="review-pill ok">معتمد</span>' : '') +
-          (isManager() ? '<span class="owner-pill">' + esc(ownerName(l.owner_id)) + '</span>' : '') +
-        '</span>' +
-        (why ? '<span class="lead-why">' + esc(why) + '</span>' : '') +
-      '</span>' +
-      '<span class="chev" aria-hidden="true">' +
-        '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>' +
-      '</span>' +
-    '</button>';
-  }).join('');
+  el.list.innerHTML = aiHeadline(leads) + leads.map(l => sharedCard(normCare(l))).join('');
+  fillTimelines(leads);
 }
 
 el.list.addEventListener('click', e => {
-  const btn = e.target.closest('.lead');
+  const cp = e.target.closest('[data-copy]');
+  if (cp) {
+    const k = cp.getAttribute('data-copy');
+    const lead = (state.leads || []).find(x => x.id === k);
+    const dt = (state.dates || []).find(x => x.lead_id === k);
+    copyText(lead ? (lead.draft_message || '') : (dt ? (dt.draft_message || dt.message_plain || '') : ''), cp);
+    return;
+  }
+  const btn = e.target.closest('[data-id]');
   if (btn) openLead(btn.getAttribute('data-id'));
 });
 
