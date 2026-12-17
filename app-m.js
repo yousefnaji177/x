@@ -769,7 +769,9 @@ function renderFunnel() {
     const held = (state.dates || []).filter(d => d.msg_status !== 'ready').length;
     el.funnel.innerHTML = STATUS.map(s =>
       '<div class="funnel-cell" data-status="' + s.key + '"><b>' + (s.key === 'new' ? total : 0) + '</b><span>' + s.label + '</span></div>'
-    ).join('') + '<div class="funnel-cell toggle" data-excluded="1"><b>' + held + '</b><span>مستبعد</span></div>';
+    ).join('') +
+      '<div class="funnel-cell"><b>' + held + '</b><span>محتاج قياس</span></div>' +
+      '<div class="funnel-cell toggle" data-excluded="1"><b>0</b><span>مستبعد</span></div>';
     return;
   }
   const pool = activeLeads();
@@ -780,10 +782,12 @@ function renderFunnel() {
   el.funnel.innerHTML = STATUS.map(s =>
     '<div class="funnel-cell' + (state.status === s.label ? ' on' : '') + '" data-status="' + s.key + '">' +
       '<b>' + counts[s.key] + '</b><span>' + s.label + '</span></div>'
-  ).join('') + (isManager()
-    ? '<div class="funnel-cell toggle' + (state.showExcluded ? ' on' : '') + '" data-excluded="1">' +
-      '<b>' + state.leads.filter(l => l.excluded).length + '</b><span>مستبعد</span></div>'
-    : '');
+  ).join('') +
+    '<div class="funnel-cell"><b>' + state.leads.filter(l => l.publish_status !== 'published').length + '</b><span>محتاج قياس</span></div>' +
+    (isManager()
+      ? '<div class="funnel-cell toggle' + (state.showExcluded ? ' on' : '') + '" data-excluded="1">' +
+        '<b>' + state.leads.filter(l => l.excluded).length + '</b><span>مستبعد</span></div>'
+      : '');
 }
 
 el.funnel.addEventListener('click', e => {
@@ -1071,7 +1075,7 @@ function dateRow(c) {
       '<span class="lead-name">' + esc(c.name) + '</span>' +
       '<span class="lead-meta">' + esc(meta) +
         '<span class="status-pill st-new">جديد</span>' +
-        '<span class="coverage-pill' + (c.ready ? '' : ' thin') + '">' + (c.ready ? 'رسالة جاهزة' : 'مش متسند') + '</span>' +
+        '<span class="coverage-pill' + (c.ready ? '' : ' thin') + '">' + (c.ready ? 'رسالة جاهزة' : 'محتاج قياس') + '</span>' +
         '<span class="coverage-pill">أولوية ' + esc(c.priority) + '</span>' +
         (c.phoneOk ? '' : (c.phone ? '<span class="coverage-pill thin">رقم مش متحقق</span>' : '')) +
       '</span>' +
@@ -1166,12 +1170,12 @@ function datesAnalytics(dates) {
   return '<div class="ai-head" style="margin:0 0 10px;padding:10px 12px;border-radius:10px;background:#0f172a;color:#e2e8f0;font-size:13px;line-height:1.7">' +
       aiLine + '</div>' +
     '<div class="panel" style="margin:0 0 10px;padding:12px 14px;font-size:13px;line-height:1.9">' +
-      '<div><b>الليدز</b> · ' + n + ' ليد · ' + ready + ' رسالة جاهزة · ' + held.length + ' مستبعد</div>' +
+      '<div><b>الليدز</b> · ' + n + ' ليد · ' + ready + ' رسالة جاهزة · ' + held.length + ' محتاج قياس</div>' +
       '<div><b>الأولويات</b> · ' + prioTxt + '</div>' +
       '<div><b>المشاكل المقاسة</b> · ' + (probTxt || 'مفيش') + '</div>' +
       '<div><b>المصادر والتواريخ</b>' + sources.map(t => '<div class="thin-note" style="margin:2px 0 0">— ' + esc(t) + '</div>').join('') + '</div>' +
       (held.length
-        ? '<div style="margin-top:6px"><b>المستبعدة (' + held.length + ')</b>' + held.map(d =>
+        ? '<div style="margin-top:6px"><b>محتاجة قياس (' + held.length + ')</b>' + held.map(d =>
             '<div class="thin-note" style="margin:2px 0 0">— ' + esc(d.store_name) + ': ' + esc(String(d.note || 'مفيش رسالة').replace(/^مفيش رسالة \s*\(/, '').replace(/\)$/, '')) + '</div>').join('') + '</div>'
         : '') +
     '</div>';
