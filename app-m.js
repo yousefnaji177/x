@@ -1165,6 +1165,7 @@ function openDate(id) {
 }
 
 const DATE_PROBLEMS = [
+  { key: 'مفيش إعلانات جوجل', re: /إعلان لجوجل|إعلانات جوجل/ },
   { key: 'أداة تتبع (بيكسل)', re: /أداة تتبع|بيكسل|pixel/i },
   { key: 'تيك توك', re: /تيك توك/ },
   { key: 'انستقرام', re: /انستقرام|إنستقرام/ },
@@ -1183,7 +1184,7 @@ function datesAnalytics(dates) {
   const prioTxt = ['A', 'B', 'C', 'D'].map(k => k + ' ' + prio[k]).join(' · ');
 
   const probs = DATE_PROBLEMS.map(p => {
-    const c = dates.filter(d => p.re.test(hookFromMsg(d.draft_message) || d.draft_message || '')).length;
+    const c = dates.filter(d => { const h = hookFromMsg(d.draft_message); return h ? p.re.test(h) : false; }).length;
     return { key: p.key, n: c };
   }).filter(p => p.n > 0);
   const probTxt = probs.map(p => p.key + ' ' + p.n).join(' · ');
