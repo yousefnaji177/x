@@ -1118,6 +1118,57 @@ function openDate(id) {
   if (cp) cp.addEventListener('click', () => copyText(c.msg || '', cp));
 }
 
+const DATE_PROBLEMS = [
+  { key: 'أداة تتبع (بيكسل)', re: /أداة تتبع|بيكسل|pixel/i },
+  { key: 'تيك توك', re: /تيك توك/ },
+  { key: 'انستقرام', re: /انستقرام|إنستقرام/ },
+  { key: 'تقسيط', re: /تقسيط|تابي|تمارا/ },
+  { key: 'كتالوج', re: /كتالوج/ },
+  { key: 'ظهور في البحث', re: /البحث|نتائج البحث/ }
+];
+
+function datesAnalytics(dates) {
+  const n = dates.length;
+  const ready = dates.filter(d => d.msg_status === 'ready').length;
+  const held = dates.filter(d => d.msg_status !== 'ready');
+
+  const prio = { A: 0, B: 0, C: 0, D: 0 };
+  dates.forEach(d => { const k = String(d.priority || '').trim(); if (prio[k] != null) prio[k]++; });
+  const prioTxt = ['A', 'B', 'C', 'D'].map(k => k + ' ' + prio[k]).join(' · ');
+
+  const probs = DATE_PROBLEMS.map(p => {
+    const c = dates.filter(d => p.re.test(hookFromMsg(d.draft_message) || d.draft_message || '')).length;
+    return { key: p.key, n: c };
+  }).filter(p => p.n > 0);
+  const probTxt = probs.map(p => p.key + ' ' + p.n).join(' · ');
+
+  const aiMeasured = dates.filter(d => d.ai_detail && Array.isArray(d.ai_detail.engines) && d.ai_detail.engines.length);
+  const aiLine = aiMeasured.length
+    ? '<b>الظهور في AI</b> · ' + aiMeasured.length + ' متجر متقاس'
+    : '<b>الظهور في AI</b> · مش مقيس — القياس لسه ما اشتغلش. السبب: الـ' + n + ' ليد اتقاسوا على الظهور في البحث وأداة التتبع وكتالوج المنتجات، ومفيش أي محرك AI اتسأل عن التمور لحد الآن. الرقم ده مش صفر — ده «مفيش قياس»، وأول ما القياس يوصل هيتحدث هنا لوحده.';
+
+  const sources = [
+    'الهيئة العامة للإحصاء (٢٤ نوفمبر ٢٠٢٦): إنتاج التمور تعدّى ٢ مليون طن ٢٠٢٥ بنمو ٧٫٦٪ · ٣٧٩ مليون نخلة',
+    'تقويم ١٤٤٨/٢٠٢٧: رمضان يبدأ ٨ فبراير · يوم التأسيس ٢٢ فبراير',
+    'داتا ريبورتال الرقمي (بيانات أواخر ٢٠٢٥): سناب ٢٥٫٣ مليون مستخدم',
+    'هيئة الاتصالات والفضاء والتقنية، تقرير إنترنت السعودية ٢٠٢٥: ٧٧٪ من مستخدمي الإنترنت يعدّون تيك توك من أكثر التطبيقات استخدامًا',
+    'ستات كاونتر (نوفمبر ٢٠٢٦): جوجل ٩٦٫٣٪ من البحث في السعودية'
+  ];
+
+  return '<div class="ai-head" style="margin:0 0 10px;padding:10px 12px;border-radius:10px;background:#0f172a;color:#e2e8f0;font-size:13px;line-height:1.7">' +
+      aiLine + '</div>' +
+    '<div class="panel" style="margin:0 0 10px;padding:12px 14px;font-size:13px;line-height:1.9">' +
+      '<div><b>الليدز</b> · ' + n + ' ليد · ' + ready + ' رسالة جاهزة · ' + held.length + ' مستبعد</div>' +
+      '<div><b>الأولويات</b> · ' + prioTxt + '</div>' +
+      '<div><b>المشاكل المقاسة</b> · ' + (probTxt || 'مفيش') + '</div>' +
+      '<div><b>المصادر والتواريخ</b>' + sources.map(t => '<div class="thin-note" style="margin:2px 0 0">— ' + esc(t) + '</div>').join('') + '</div>' +
+      (held.length
+        ? '<div style="margin-top:6px"><b>المستبعدة (' + held.length + ')</b>' + held.map(d =>
+            '<div class="thin-note" style="margin:2px 0 0">— ' + esc(d.store_name) + ': ' + esc(String(d.note || 'مفيش رسالة').replace(/^مفيش رسالة \s*\(/, '').replace(/\)$/, '')) + '</div>').join('') + '</div>'
+        : '') +
+    '</div>';
+}
+
 function renderDates() {
   const ready = state.dates.filter(d => d.msg_status === 'ready').length;
   el.sub.textContent = 'نيتش التمور · ' + state.dates.length + ' ليد · ' + ready + ' رسالة جاهزة';
@@ -1129,7 +1180,7 @@ function renderDates() {
   }
   el.empty.hidden = true;
   const dcards = state.dates.map(d => normDates(d));
-  el.list.innerHTML = phoneLine(dcards) + dcards.map(dateRow).join('');
+  el.list.innerHTML = datesAnalytics(state.dates) + phoneLine(dcards) + dcards.map(dateRow).join('');
 }
 
 function render() {
