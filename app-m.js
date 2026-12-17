@@ -765,9 +765,11 @@ function activeLeads() {
 }
 
 function renderFunnel() {
-  if (state.niche === 'dates') {
-    const total = (state.dates || []).length;
-    const held = (state.dates || []).filter(d => d.msg_status !== 'ready').length;
+  const nt = NICHE_TABLES[state.niche];
+  if (nt) {
+    const rows = state['niche_' + nt.table] || [];
+    const total = rows.length;
+    const held = rows.filter(d => d.msg_status !== 'ready').length;
     el.funnel.innerHTML = STATUS.map(s =>
       '<div class="funnel-cell" data-status="' + s.key + '"><b>' + (s.key === 'new' ? total : 0) + '</b><span>' + s.label + '</span></div>'
     ).join('') +
@@ -1174,7 +1176,30 @@ const DATE_PROBLEMS = [
   { key: 'ظهور في البحث', re: /البحث|نتائج البحث/ }
 ];
 
-function datesAnalytics(dates) {
+const NICHE_FACTS = {
+  dates: [
+    'الهيئة العامة للإحصاء (٢٤ نوفمبر ٢٠٢٦): إنتاج التمور تعدّى ٢ مليون طن ٢٠٢٥ بنمو ٧٫٦٪ · ٣٧٩ مليون نخلة',
+    'تقويم ١٤٤٨/٢٠٢٧: رمضان يبدأ ٨ فبراير · يوم التأسيس ٢٢ فبراير',
+    'داتا ريبورتال الرقمي (بيانات أواخر ٢٠٢٥): سناب ٢٥٫٣ مليون مستخدم',
+    'هيئة الاتصالات والفضاء والتقنية، تقرير إنترنت السعودية ٢٠٢٥: ٧٧٪ من مستخدمي الإنترنت يعدّون تيك توك من أكثر التطبيقات استخدامًا',
+    'ستات كاونتر (نوفمبر ٢٠٢٦): جوجل ٩٦٫٣٪ من البحث في السعودية'
+  ],
+  honey: [
+    'وزارة البيئة والمياه والزراعة (٢٠٢٦): إنتاج العسل الطبيعي في السعودية ٧٬٧٨٦ طن في السنة (مؤكد من وكالة الأنباء السعودية)',
+    '٣٠٬٠٠٠ نحال في السعودية (٢٠٢٥، الشرق الأوسط نقلاً عن واس)',
+    'SallaData/ZidData (نوفمبر ٢٠٢٦): ٤٨٩ متجر فئة تمور وعسل على سلة مقابل ١٥٠ على زد',
+    'تقويم ١٤٤٨/٢٠٢٧: رمضان يبدأ ٨ فبراير · يوم التأسيس ٢٢ فبراير'
+  ],
+  sweets: [
+    'Euromonitor (٢٠٢٥): ٥١٫٩٪ من حجم سوق الشوكولاتة والحلويات في السعودية مستورد',
+    'صحيفة الاقتصادية (٢٠٢٥): صادرات الشوكولاتة السعودية ٢٨٨ مليون ريال · ٥٥ مصنع حلويات (٢٠٢٦)',
+    'صحيفة عكاظ: ذروة شراء الشوكولاتة والهدايا في العشر الأواخر من رمضان',
+    'SallaData (نوفمبر ٢٠٢٦): ١٬٨٨٧ متجر أغذية وقهوة على سلة مقابل ٨٨٤ على زد',
+    'تقويم ١٤٤٨/٢٠٢٧: رمضان يبدأ ٨ فبراير · يوم التأسيس ٢٢ فبراير'
+  ]
+};
+
+function datesAnalytics(dates, nicheKey) {
   const n = dates.length;
   const ready = dates.filter(d => d.msg_status === 'ready').length;
   const held = dates.filter(d => d.msg_status !== 'ready');
@@ -1192,15 +1217,9 @@ function datesAnalytics(dates) {
   const aiMeasured = dates.filter(d => d.ai_detail && Array.isArray(d.ai_detail.engines) && d.ai_detail.engines.length);
   const aiLine = aiMeasured.length
     ? '<b>الظهور في AI</b> · ' + aiMeasured.length + ' متجر متقاس'
-    : '<b>الظهور في AI</b> · مش مقيس — القياس لسه ما اشتغلش. السبب: الـ' + n + ' ليد اتقاسوا على الظهور في البحث وأداة التتبع وكتالوج المنتجات، ومفيش أي محرك AI اتسأل عن التمور لحد الآن. الرقم ده مش صفر — ده «مفيش قياس»، وأول ما القياس يوصل هيتحدث هنا لوحده.';
+    : '<b>الظهور في AI</b> · مش مقيس — القياس لسه ما اشتغلش. السبب: الـ' + n + ' ليد اتقاسوا على الظهور في البحث وأداة التتبع وكتالوج المنتجات، ومفيش أي محرك AI اتسأل عن النيتش ده لحد الآن. الرقم ده مش صفر — ده «مفيش قياس»، وأول ما القياس يوصل هيتحدث هنا لوحده.';
 
-  const sources = [
-    'الهيئة العامة للإحصاء (٢٤ نوفمبر ٢٠٢٦): إنتاج التمور تعدّى ٢ مليون طن ٢٠٢٥ بنمو ٧٫٦٪ · ٣٧٩ مليون نخلة',
-    'تقويم ١٤٤٨/٢٠٢٧: رمضان يبدأ ٨ فبراير · يوم التأسيس ٢٢ فبراير',
-    'داتا ريبورتال الرقمي (بيانات أواخر ٢٠٢٥): سناب ٢٥٫٣ مليون مستخدم',
-    'هيئة الاتصالات والفضاء والتقنية، تقرير إنترنت السعودية ٢٠٢٥: ٧٧٪ من مستخدمي الإنترنت يعدّون تيك توك من أكثر التطبيقات استخدامًا',
-    'ستات كاونتر (نوفمبر ٢٠٢٦): جوجل ٩٦٫٣٪ من البحث في السعودية'
-  ];
+  const sources = NICHE_FACTS[nicheKey] || NICHE_FACTS.dates;
 
   return '<div class="ai-head" style="margin:0 0 10px;padding:10px 12px;border-radius:10px;background:#0f172a;color:#e2e8f0;font-size:13px;line-height:1.7">' +
       aiLine + '</div>' +
@@ -1268,7 +1287,7 @@ function renderNicheTable(table, label) {
   const q = (state.q || '').trim();
   const pool = q ? rows.filter(d => String(d.store_name || '').indexOf(q) >= 0) : rows;
   const cards = pool.map(d => normDates(d));
-  el.list.innerHTML = datesAnalytics(rows) + googleLine(rows) + phoneLine(cards) + cards.map(dateRow).join('');
+  el.list.innerHTML = datesAnalytics(rows, state.niche) + googleLine(rows) + phoneLine(cards) + cards.map(dateRow).join('');
 }
 
 function render() {
